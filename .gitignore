@@ -1,0 +1,8 @@
+# Neovim / plugin build and runtime artifacts
+nvim.log
+*.log
+*.tmp
+.DS_Store
+
+# Local test/debug outputs
+/tmp/
