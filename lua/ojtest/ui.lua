@@ -7,6 +7,7 @@
 
 local M = {}
 
+local t = require('ojtest.i18n').t
 local uv = vim.uv or vim.loop
 local api = vim.api
 
@@ -140,7 +141,7 @@ local function write_buf(buf, text)
     vim.bo[buf].readonly = was_readonly
   end
   if not ok then
-    notify('更新面板 buffer 失败: ' .. tostring(err), vim.log.levels.ERROR)
+    notify(t('更新面板 buffer 失败: %s', tostring(err)), vim.log.levels.ERROR)
     return false
   end
   pcall(api.nvim_set_option_value, 'modified', false, { buf = buf })
@@ -210,7 +211,7 @@ local function list_winbar(problem)
 end
 
 local function content_winbar(role)
-  return '%#OjtestLabel# ' .. ROLE_LABEL[role] .. ' %*'
+  return '%#OjtestLabel# ' .. t(ROLE_LABEL[role]) .. ' %*'
 end
 
 local function refresh_winbars(problem)
@@ -267,7 +268,7 @@ local function ensure_buffer(role)
       if hooks and hooks.delete_sample then
         local ok, err = xpcall(hooks.delete_sample, debug.traceback)
         if not ok then
-          notify('删除样例失败: ' .. tostring(err), vim.log.levels.ERROR)
+          notify(t('删除样例失败: %s', tostring(err)), vim.log.levels.ERROR)
         end
       end
     end, { buffer = buf, nowait = true, silent = true, desc = 'ojtest: delete current sample' })
@@ -346,7 +347,7 @@ local function bind_current()
   end)
   state.loading = state.loading - 1
   if not ok then
-    notify('刷新面板失败: ' .. tostring(err), vim.log.levels.ERROR)
+    notify(t('刷新面板失败: %s', tostring(err)), vim.log.levels.ERROR)
   end
 
   if dirty then
@@ -357,7 +358,7 @@ end
 local function metrics_for(problem)
   local columns = tonumber(vim.o.columns) or 80
   if columns < 7 then
-    return nil, '终端过窄，无法同时显示四个面板'
+    return nil, t('终端过窄，无法同时显示四个面板')
   end
   -- Width = digits(sample count) + 1 space + 3 status columns.  The width is
   -- derived, not persisted, and changes as samples are added or removed.
@@ -369,7 +370,7 @@ local function metrics_for(problem)
   end
   local total = columns - list_w - 3
   if total < 3 then
-    return nil, '终端过窄，无法同时显示四个面板'
+    return nil, t('终端过窄，无法同时显示四个面板')
   end
 
   local layout = problem and problem.layout or {}
@@ -938,15 +939,15 @@ function M.setup(opts)
     if state.initialized and hooks and hooks[name] then
       local ok, err = xpcall(hooks[name], debug.traceback)
       if not ok then
-        notify(label .. '失败: ' .. tostring(err), vim.log.levels.ERROR)
+        notify(t('%s 失败: %s', label, tostring(err)), vim.log.levels.ERROR)
       end
     end
   end
   _G.ojtest_winbar_add = function()
-    click_hook('add_sample', '添加样例')
+    click_hook('add_sample', t('添加样例'))
   end
   _G.ojtest_winbar_delete = function()
-    click_hook('delete_sample', '删除样例')
+    click_hook('delete_sample', t('删除样例'))
   end
 
   local group = api.nvim_create_augroup('ojtest_ui', { clear = true })

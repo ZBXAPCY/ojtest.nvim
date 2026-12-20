@@ -33,6 +33,7 @@ local api = vim.api
 local store = require('ojtest.store')
 local ui = require('ojtest.ui')
 local runner = require('ojtest.runner')
+local t = require('ojtest.i18n').t
 
 local HTTP_HOST = '127.0.0.1'
 local HTTP_HEADER_LIMIT = 64 * 1024
@@ -153,7 +154,7 @@ local function validate_config(user)
     user = {}
   end
   if type(user) ~= 'table' then
-    notify('setup() 的参数必须是表，已使用全部默认配置。', vim.log.levels.ERROR)
+    notify(t('setup() 的参数必须是表，已使用全部默认配置。'), vim.log.levels.ERROR)
     return out
   end
 
@@ -166,7 +167,7 @@ local function validate_config(user)
   known.executable_path = true
   for k in pairs(user) do
     if not known[k] then
-      vim.notify('ojtest: 未知配置项已忽略: ' .. tostring(k), vim.log.levels.WARN)
+      vim.notify('ojtest: ' .. t('未知配置项已忽略: %s', tostring(k)), vim.log.levels.WARN)
     end
   end
 
@@ -176,7 +177,7 @@ local function validate_config(user)
 
   if user.port ~= nil then
     if type(user.port) ~= 'number' or user.port % 1 ~= 0 or user.port < 1 or user.port > 65535 then
-      fail('port', '必须是 1 到 65535 的整数')
+      fail('port', t('必须是 1 到 65535 的整数'))
     else
       out.port = user.port
     end
@@ -184,7 +185,7 @@ local function validate_config(user)
 
   if user.data_file ~= nil then
     if type(user.data_file) ~= 'string' or user.data_file == '' then
-      fail('data_file', '必须是非空字符串')
+      fail('data_file', t('必须是非空字符串'))
     else
       out.data_file = resolve_path(user.data_file)
     end
@@ -194,7 +195,7 @@ local function validate_config(user)
 
   if user.compiler ~= nil then
     if type(user.compiler) ~= 'string' or user.compiler == '' then
-      fail('compiler', '必须是非空字符串')
+      fail('compiler', t('必须是非空字符串'))
     else
       out.compiler = user.compiler
     end
@@ -202,14 +203,14 @@ local function validate_config(user)
 
   if user.compile_args ~= nil then
     if type(user.compile_args) ~= 'table' or not is_list(user.compile_args) then
-      fail('compile_args', '必须是字符串数组')
+      fail('compile_args', t('必须是字符串数组'))
     else
       local args = {}
       local good = true
       for i, value in ipairs(user.compile_args) do
         if type(value) ~= 'string' then
           good = false
-          fail('compile_args[' .. i .. ']', '必须是字符串')
+          fail('compile_args[' .. i .. ']', t('必须是字符串'))
           break
         end
         args[i] = value
@@ -222,7 +223,7 @@ local function validate_config(user)
 
   if user.temp_dir ~= nil then
     if type(user.temp_dir) ~= 'string' or user.temp_dir == '' then
-      fail('temp_dir', '必须是非空字符串')
+      fail('temp_dir', t('必须是非空字符串'))
     else
       out.temp_dir = resolve_path(user.temp_dir)
     end
@@ -232,9 +233,9 @@ local function validate_config(user)
 
   if user.executable_path ~= nil then
     if type(user.executable_path) ~= 'string' and type(user.executable_path) ~= 'function' then
-      fail('executable_path', '必须是字符串、函数或 nil')
+      fail('executable_path', t('必须是字符串、函数或 nil'))
     elseif type(user.executable_path) == 'string' and user.executable_path == '' then
-      fail('executable_path', '字符串不能为空')
+      fail('executable_path', t('字符串不能为空'))
     else
       out.executable_path = user.executable_path
     end
@@ -244,7 +245,7 @@ local function validate_config(user)
     if type(user.time_limit) ~= 'number' or user.time_limit <= 0
       or user.time_limit % 1 ~= 0 or user.time_limit ~= user.time_limit
       or user.time_limit == math.huge then
-      fail('time_limit', '必须是大于 0 的整数毫秒')
+      fail('time_limit', t('必须是大于 0 的整数毫秒'))
     else
       out.time_limit = user.time_limit
     end
@@ -253,7 +254,7 @@ local function validate_config(user)
   if user.memory_limit ~= nil then
     if type(user.memory_limit) ~= 'number' or user.memory_limit <= 0
       or user.memory_limit ~= user.memory_limit or user.memory_limit == math.huge then
-      fail('memory_limit', '必须是大于 0 的数字（MB）')
+      fail('memory_limit', t('必须是大于 0 的数字（MB）'))
     else
       out.memory_limit = user.memory_limit
     end
@@ -263,7 +264,7 @@ local function validate_config(user)
     if type(user.output_limit) ~= 'number' or user.output_limit <= 0
       or user.output_limit % 1 ~= 0 or user.output_limit ~= user.output_limit
       or user.output_limit == math.huge then
-      fail('output_limit', '必须是大于 0 的整数（字节）')
+      fail('output_limit', t('必须是大于 0 的整数（字节）'))
     else
       out.output_limit = user.output_limit
     end
@@ -271,7 +272,7 @@ local function validate_config(user)
 
   if user.auto_open ~= nil then
     if type(user.auto_open) ~= 'boolean' then
-      fail('auto_open', '必须是布尔值')
+      fail('auto_open', t('必须是布尔值'))
     else
       out.auto_open = user.auto_open
     end
@@ -279,7 +280,7 @@ local function validate_config(user)
 
   if user.panel_height ~= nil then
     if type(user.panel_height) ~= 'number' or user.panel_height % 1 ~= 0 or user.panel_height < 1 then
-      fail('panel_height', '必须是大于 0 的整数')
+      fail('panel_height', t('必须是大于 0 的整数'))
     else
       out.panel_height = user.panel_height
     end
@@ -288,10 +289,10 @@ local function validate_config(user)
   if user.sample_list_width ~= nil then
     if type(user.sample_list_width) ~= 'number' or user.sample_list_width % 1 ~= 0
       or user.sample_list_width < 1 then
-      fail('sample_list_width', '必须是大于 0 的整数')
+      fail('sample_list_width', t('必须是大于 0 的整数'))
     else
       out.sample_list_width = user.sample_list_width
-      notify('配置项 sample_list_width 已废弃：样例列表宽度现在按样例数量自动计算，该值不会生效。',
+      notify(t('配置项 sample_list_width 已废弃：样例列表宽度现在按样例数量自动计算，该值不会生效。'),
         vim.log.levels.WARN)
     end
   end
@@ -303,7 +304,7 @@ local function validate_config(user)
       or w[1] <= 0 or w[2] <= 0 or w[3] <= 0
       or w[1] ~= w[1] or w[2] ~= w[2] or w[3] ~= w[3]
       or w[1] == math.huge or w[2] == math.huge or w[3] == math.huge then
-      fail('panel_widths', '必须是三个大于 0 的数字')
+      fail('panel_widths', t('必须是三个大于 0 的数字'))
     else
       out.panel_widths = { w[1], w[2], w[3] }
     end
@@ -314,12 +315,12 @@ local function validate_config(user)
       or user.compare == 'default' then
       out.compare = user.compare == 'default' and 'trim' or user.compare
     else
-      fail('compare', '必须是 "trim"、"exact" 或比较函数')
+      fail('compare', t('必须是 "trim"、"exact" 或比较函数'))
     end
   end
 
   if #errors > 0 then
-    notify('配置有误，以下项已使用默认值：\n' .. table.concat(errors, '\n'), vim.log.levels.ERROR)
+    notify(t('配置有误，以下项已使用默认值：\n%s', table.concat(errors, '\n')), vim.log.levels.ERROR)
   end
   return out
 end
@@ -357,7 +358,7 @@ select_problem = function(problem, opts)
   end
   opts = opts or {}
   if not store.is_healthy() then
-    notify('题库不可用，无法选择题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法选择题目。'), vim.log.levels.ERROR)
     return false
   end
 
@@ -377,7 +378,7 @@ end
 -- Problem creation and sample management ----------------------------------
 
 local function prompt_problem_name()
-  local ok, name = pcall(vim.fn.input, '题目名称: ')
+  local ok, name = pcall(vim.fn.input, t('题目名称: '))
   if not ok then
     return nil
   end
@@ -386,7 +387,7 @@ end
 
 local function create_local_problem(name)
   if not store.is_healthy() then
-    notify('题库不可用，无法创建题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法创建题目。'), vim.log.levels.ERROR)
     return false
   end
   local problem, err = store.new_local(name)
@@ -399,26 +400,26 @@ local function create_local_problem(name)
     -- Roll back an addition that could not be persisted.
     local n = #store.get_problems()
     store.remove_at(n)
-    notify('创建题目失败：无法写入题库。', vim.log.levels.ERROR)
+    notify(t('创建题目失败：无法写入题库。'), vim.log.levels.ERROR)
     return false
   end
-  notify('已创建本地题目：' .. problem.name, vim.log.levels.INFO)
+  notify(t('已创建本地题目：%s', problem.name), vim.log.levels.INFO)
   select_problem(problem, { open_panel = true })
   return true
 end
 
 add_sample = function()
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if not store.is_healthy() then
-    notify('题库不可用，无法添加样例。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法添加样例。'), vim.log.levels.ERROR)
     return false
   end
   local problem = current_problem()
   if not problem then
-    notify('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。', vim.log.levels.WARN)
+    notify(t('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。'), vim.log.levels.WARN)
     return false
   end
 
@@ -431,7 +432,7 @@ add_sample = function()
     -- Do not leave an unsaved sample in the live UI/state.
     table.remove(problem.tests)
     problem.last_sample = old_last
-    notify('添加样例失败：无法写入题库。', vim.log.levels.ERROR)
+    notify(t('添加样例失败：无法写入题库。'), vim.log.levels.ERROR)
     return false
   end
   ui.open('input')
@@ -440,20 +441,20 @@ end
 
 local function delete_sample(index)
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if not store.is_healthy() then
-    notify('题库不可用，无法删除样例。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法删除样例。'), vim.log.levels.ERROR)
     return false
   end
   local problem = current_problem()
   if not problem then
-    notify('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。', vim.log.levels.WARN)
+    notify(t('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。'), vim.log.levels.WARN)
     return false
   end
   if #problem.tests == 0 then
-    notify('当前题目没有可删除的样例。', vim.log.levels.WARN)
+    notify(t('当前题目没有可删除的样例。'), vim.log.levels.WARN)
     return false
   end
   if index == nil then
@@ -466,7 +467,7 @@ local function delete_sample(index)
     end
   end
   if type(index) ~= 'number' or index % 1 ~= 0 or index < 1 or index > #problem.tests then
-    notify('样例编号无效: ' .. tostring(index), vim.log.levels.WARN)
+    notify(t('样例编号无效: %s', tostring(index)), vim.log.levels.WARN)
     return false
   end
 
@@ -490,20 +491,25 @@ local function delete_sample(index)
     -- Roll back so a failed write cannot silently lose a sample in memory.
     table.insert(problem.tests, index, removed)
     problem.last_sample = old_last
-    notify('删除样例失败：无法写入题库。', vim.log.levels.ERROR)
+    notify(t('删除样例失败：无法写入题库。'), vim.log.levels.ERROR)
     return false
   end
   if ui.windows_exist() then
     ui.show_current()
   end
-  notify('已删除样例 #' .. tostring(index), vim.log.levels.INFO)
+  notify(t('已删除样例 #%s', tostring(index)), vim.log.levels.INFO)
   return true
 end
 
 -- Problem bank selection / completion -------------------------------------
 
 local function format_problem(problem)
-  local group = problem.group ~= '' and problem.group or '未分组'
+  local group = problem.group
+  if group == '' then
+    group = t('未分组')
+  elseif group == '本地' then
+    group = t('本地')
+  end
   local label = problem.name .. '  [' .. group .. ']'
   if problem.url ~= '' then
     label = label .. '  ' .. problem.url
@@ -513,7 +519,7 @@ end
 
 local function choose_ambiguity(matches)
   vim.ui.select(matches, {
-    prompt = '题目名称不唯一，请选择题目:',
+    prompt = t('题目名称不唯一，请选择题目:'),
     format_item = format_problem,
   }, function(choice)
     if choice then
@@ -524,17 +530,17 @@ end
 
 local function select_by_name(name)
   if not store.is_healthy() then
-    notify('题库不可用，无法选择题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法选择题目。'), vim.log.levels.ERROR)
     return
   end
   name = trim(name)
   if name == '' then
-    notify('用法: :OjSet <题目名称>', vim.log.levels.WARN)
+    notify(t('用法: :OjSet <题目名称>'), vim.log.levels.WARN)
     return
   end
   local matches = store.find_by_name(name)
   if #matches == 0 then
-    notify('题库中没有名为「' .. name .. '」的题目。', vim.log.levels.WARN)
+    notify(t('题库中没有名为「%s」的题目。', name), vim.log.levels.WARN)
     return
   end
   if #matches == 1 then
@@ -569,16 +575,16 @@ end
 
 local function list_problems()
   if not store.is_healthy() then
-    notify('题库不可用，无法查看题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法查看题目。'), vim.log.levels.ERROR)
     return
   end
   local problems = store.get_problems()
   if #problems == 0 then
-    notify('题库为空。', vim.log.levels.INFO)
+    notify(t('题库为空。'), vim.log.levels.INFO)
     return
   end
   vim.ui.select(problems, {
-    prompt = '选择题库题目:',
+    prompt = t('选择题库题目:'),
     format_item = format_problem,
   }, function(choice)
     if choice then
@@ -591,24 +597,24 @@ end
 
 local function source_context(require_problem)
   if require_problem and not store.is_healthy() then
-    notify('题库文件损坏或不可用，无法测试题目。', vim.log.levels.ERROR)
+    notify(t('题库文件损坏或不可用，无法测试题目。'), vim.log.levels.ERROR)
     return nil
   end
   local buf = api.nvim_get_current_buf()
   if vim.bo[buf].filetype ~= 'cpp' then
-    notify('当前 buffer 的 filetype 不是 cpp，无法编译或测试。', vim.log.levels.WARN)
+    notify(t('当前 buffer 的 filetype 不是 cpp，无法编译或测试。'), vim.log.levels.WARN)
     return nil
   end
   local path = api.nvim_buf_get_name(buf)
   if type(path) ~= 'string' or path == '' then
-    notify('当前 buffer 没有文件路径，无法编译或测试。', vim.log.levels.WARN)
+    notify(t('当前 buffer 没有文件路径，无法编译或测试。'), vim.log.levels.WARN)
     return nil
   end
   path = resolve_path(path)
   if vim.bo[buf].modified then
     local ok, err = pcall(vim.cmd, 'silent update')
     if not ok then
-      notify('保存源文件失败: ' .. tostring(err), vim.log.levels.ERROR)
+      notify(t('保存源文件失败: %s', tostring(err)), vim.log.levels.ERROR)
       return nil
     end
   end
@@ -617,26 +623,26 @@ end
 
 test_problem = function(mode)
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if runner.is_busy() then
-    vim.notify('测试任务正在运行，请等待完成。', vim.log.levels.WARN)
+    vim.notify(t('测试任务正在运行，请等待完成。'), vim.log.levels.WARN)
     return false
   end
   if not store.is_healthy() then
-    notify('题库文件损坏或不可用，无法测试题目。', vim.log.levels.ERROR)
+    notify(t('题库文件损坏或不可用，无法测试题目。'), vim.log.levels.ERROR)
     return false
   end
   local problem = current_problem()
   if not problem then
-    notify('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。', vim.log.levels.WARN)
+    notify(t('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。'), vim.log.levels.WARN)
     return false
   end
 
   if mode == 'current' then
     if #problem.tests == 0 then
-      vim.notify('当前题目没有可测试的样例。', vim.log.levels.WARN)
+      vim.notify(t('当前题目没有可测试的样例。'), vim.log.levels.WARN)
       return false
     end
     if problem.last_sample < 1 or problem.last_sample > #problem.tests then
@@ -644,7 +650,7 @@ test_problem = function(mode)
       store.save()
     end
   elseif #problem.tests == 0 then
-    vim.notify('当前题目没有可测试的样例。', vim.log.levels.WARN)
+    vim.notify(t('当前题目没有可测试的样例。'), vim.log.levels.WARN)
     return false
   end
 
@@ -661,7 +667,7 @@ test_problem = function(mode)
   if mode == 'current' then
     local test = problem.tests[problem.last_sample]
     if not test then
-      vim.notify('当前题目没有可测试的样例。', vim.log.levels.WARN)
+      vim.notify(t('当前题目没有可测试的样例。'), vim.log.levels.WARN)
       return false
     end
     target_ids[1] = test.id
@@ -732,8 +738,7 @@ local function apply_incoming(incoming, explicit_overwrite)
 
   if existing and not overwrite then
     state.pending_import = incoming
-    notify('题目已存在，未覆盖：' .. existing.name
-      .. '。可执行 :OjOverwrite 覆盖，或使用 :OjRecv --overwrite 后重新接收。',
+    notify(t('题目已存在，未覆盖：%s。可执行 :OjOverwrite 覆盖，或使用 :OjRecv --overwrite 后重新接收。', existing.name),
       vim.log.levels.WARN)
     return 'duplicate'
   end
@@ -744,36 +749,36 @@ local function apply_incoming(incoming, explicit_overwrite)
     end
     local new_problem = persist_overwrite(existing, incoming)
     if not new_problem then
-      return nil, '保存覆盖后的题目失败'
+      return nil, t('保存覆盖后的题目失败')
     end
     clear_pending_matching(incoming)
     sync_after_import(new_problem, true)
-    notify('已覆盖题目：' .. new_problem.name, vim.log.levels.INFO)
+    notify(t('已覆盖题目：%s', new_problem.name), vim.log.levels.INFO)
     return 'overwritten', new_problem
   end
 
   if not persist_new_problem(incoming) then
-    return nil, '保存接收到的题目失败'
+    return nil, t('保存接收到的题目失败')
   end
   sync_after_import(incoming, false)
-  notify('已接收题目：' .. incoming.name .. '（' .. tostring(#incoming.tests) .. ' 个样例）',
+  notify(t('已接收题目：%s（%s 个样例）', incoming.name, tostring(#incoming.tests)),
     vim.log.levels.INFO)
   return 'added', incoming
 end
 
 local function apply_pending_overwrite()
   if not store.is_healthy() then
-    notify('题库不可用，无法覆盖题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法覆盖题目。'), vim.log.levels.ERROR)
     return false
   end
   local pending = state.pending_import
   if not pending then
-    notify('没有等待覆盖的重复题目。', vim.log.levels.INFO)
+    notify(t('没有等待覆盖的重复题目。'), vim.log.levels.INFO)
     return false
   end
   local result, problem_or_err = apply_incoming(pending, true)
   if result == 'duplicate' or not result then
-    notify('覆盖失败: ' .. tostring(problem_or_err), vim.log.levels.ERROR)
+    notify(t('覆盖失败: %s', tostring(problem_or_err)), vim.log.levels.ERROR)
     return false
   end
   state.pending_import = nil
@@ -785,15 +790,15 @@ end
 -- the current working problem and panel untouched.
 local function delete_problem(problem)
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if not store.is_healthy() then
-    notify('题库不可用，无法删除题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法删除题目。'), vim.log.levels.ERROR)
     return false
   end
   if not problem then
-    notify('当前没有选中的题目。', vim.log.levels.WARN)
+    notify(t('当前没有选中的题目。'), vim.log.levels.WARN)
     return false
   end
 
@@ -807,7 +812,7 @@ local function delete_problem(problem)
     end
   end
   if not index then
-    notify('题目不存在。', vim.log.levels.ERROR)
+    notify(t('题目不存在。'), vim.log.levels.ERROR)
     return false
   end
 
@@ -827,7 +832,7 @@ local function delete_problem(problem)
     for p, flag in pairs(flags) do
       p.last_selected = flag
     end
-    notify('删除题目失败：无法写入题库。', vim.log.levels.ERROR)
+    notify(t('删除题目失败：无法写入题库。'), vim.log.levels.ERROR)
     return false
   end
 
@@ -838,17 +843,17 @@ local function delete_problem(problem)
     -- problem the input/output columns must not remain visible.
     ui.close()
   end
-  notify('已删除题目：' .. problem.name, vim.log.levels.INFO)
+  notify(t('已删除题目：%s', problem.name), vim.log.levels.INFO)
   return true
 end
 
 local function delete_current_problem()
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if not store.is_healthy() then
-    notify('题库不可用，无法删除题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法删除题目。'), vim.log.levels.ERROR)
     return false
   end
   return delete_problem(current_problem())
@@ -856,11 +861,11 @@ end
 
 local function delete_problem_by_name(name)
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if not store.is_healthy() then
-    notify('题库不可用，无法删除题目。', vim.log.levels.ERROR)
+    notify(t('题库不可用，无法删除题目。'), vim.log.levels.ERROR)
     return false
   end
   name = trim(name or '')
@@ -869,14 +874,14 @@ local function delete_problem_by_name(name)
   end
   local matches = store.find_by_name(name)
   if #matches == 0 then
-    notify('题库中没有名为「' .. name .. '」的题目。', vim.log.levels.WARN)
+    notify(t('题库中没有名为「%s」的题目。', name), vim.log.levels.WARN)
     return false
   end
   if #matches == 1 then
     return delete_problem(matches[1])
   end
   vim.ui.select(matches, {
-    prompt = '题目名称不唯一，请选择要删除的题目:',
+    prompt = t('题目名称不唯一，请选择要删除的题目:'),
     format_item = format_problem,
   }, function(choice)
     if choice then
@@ -956,11 +961,11 @@ local function parse_head(head)
   head = head:gsub('\r\n', '\n')
   local lines = vim.split(head, '\n', { plain = true })
   if #lines == 0 then
-    return nil, '空请求'
+    return nil, t('空请求')
   end
   local method, target, version = lines[1]:match('^(%u+)%s+(%S+)%s+HTTP/(%d+%.%d+)%s*$')
   if not method then
-    return nil, '无效的 HTTP 请求行'
+    return nil, t('无效的 HTTP 请求行')
   end
   local headers = {}
   for i = 2, #lines do
@@ -968,13 +973,13 @@ local function parse_head(head)
     if line ~= '' then
       local name, value = line:match('^([^:]+):%s*(.-)%s*$')
       if not name then
-        return nil, '无效的 HTTP 头'
+        return nil, t('无效的 HTTP 头')
       end
       name = name:lower()
       if headers[name] ~= nil then
         if name == 'content-length' then
           if trim(headers[name]) ~= trim(value) then
-            return nil, '冲突的 Content-Length'
+            return nil, t('冲突的 Content-Length')
           end
         else
           headers[name] = headers[name] .. ', ' .. trim(value)
@@ -999,13 +1004,13 @@ local function process_post(conn, body)
   end
   local ok, decoded = pcall(vim.json.decode, body)
   if not ok or type(decoded) ~= 'table' then
-    notify('接收失败：请求体不是有效 JSON。', vim.log.levels.WARN)
+    notify(t('接收失败：请求体不是有效 JSON。'), vim.log.levels.WARN)
     respond_json(conn, 400, { ok = false, error = 'invalid JSON body' })
     return
   end
   local incoming, err = store.normalize_import(decoded)
   if not incoming then
-    notify('接收失败：' .. tostring(err), vim.log.levels.WARN)
+    notify(t('接收失败：%s', tostring(err)), vim.log.levels.WARN)
     respond_json(conn, 400, { ok = false, error = tostring(err) })
     return
   end
@@ -1045,7 +1050,7 @@ local function handle_http_data(conn, chunk)
     end
     local parsed, err = parse_head(head)
     if not parsed then
-      notify('接收失败：' .. tostring(err), vim.log.levels.WARN)
+      notify(t('接收失败：%s', tostring(err)), vim.log.levels.WARN)
       respond_json(conn, 400, { ok = false, error = err })
       return
     end
@@ -1124,7 +1129,7 @@ local function schedule_conn_drain(conn)
         handle_http_data(conn, item)
       end, debug.traceback)
       if not ok then
-        notify('处理接收请求时出错: ' .. tostring(err), vim.log.levels.ERROR)
+        notify(t('处理接收请求时出错: %s', tostring(err)), vim.log.levels.ERROR)
         if not conn.responded and not conn.closed then
           respond_json(conn, 500, { ok = false, error = 'internal error' })
         end
@@ -1151,7 +1156,7 @@ local function on_connection_error(err)
     for sock in pairs(clients) do
       pcall(sock.close, sock)
     end
-    local message = '题目接收服务监听失败: ' .. tostring(err)
+    local message = t('题目接收服务监听失败: %s', tostring(err))
     vim.schedule(function()
       vim.notify('ojtest: ' .. message, vim.log.levels.ERROR)
     end)
@@ -1160,28 +1165,28 @@ end
 
 start_receiver = function(overwrite_flag)
   if not initialized then
-    notify('ojtest 尚未初始化。', vim.log.levels.ERROR)
+    notify(t('ojtest 尚未初始化。'), vim.log.levels.ERROR)
     return false
   end
   if not store.is_healthy() then
-    notify('题库文件损坏或不可用，无法启动接收服务。', vim.log.levels.ERROR)
+    notify(t('题库文件损坏或不可用，无法启动接收服务。'), vim.log.levels.ERROR)
     return false
   end
 
   if state.receiver.server then
     if overwrite_flag == nil then
-      notify('接收服务已在运行：http://' .. HTTP_HOST .. ':' .. tostring(config.port), vim.log.levels.INFO)
+      notify(t('接收服务已在运行：http://%s:%s', HTTP_HOST, tostring(config.port)), vim.log.levels.INFO)
     else
       state.receiver.overwrite = overwrite_flag
-      notify(overwrite_flag and '接收服务已在运行；已开启重复题目覆盖模式。'
-        or '接收服务已在运行；已关闭重复题目覆盖模式。', vim.log.levels.INFO)
+      notify(overwrite_flag and t('接收服务已在运行；已开启重复题目覆盖模式。')
+        or t('接收服务已在运行；已关闭重复题目覆盖模式。'), vim.log.levels.INFO)
     end
     return false
   end
 
   local server = uv.new_tcp()
   if not server then
-    notify('无法创建 TCP 服务。', vim.log.levels.ERROR)
+    notify(t('无法创建 TCP 服务。'), vim.log.levels.ERROR)
     return false
   end
   local bind_ok, bind_err = pcall(server.bind, server, HTTP_HOST, config.port)
@@ -1189,9 +1194,9 @@ start_receiver = function(overwrite_flag)
     pcall(server.close, server)
     local detail = bind_err
     if detail == nil then
-      detail = '无法绑定 ' .. HTTP_HOST .. ':' .. tostring(config.port)
+      detail = t('无法绑定 %s:%s', HTTP_HOST, tostring(config.port))
     end
-    notify('接收服务启动失败（端口 ' .. tostring(config.port) .. '）：' .. tostring(detail),
+    notify(t('接收服务启动失败（端口 %s）：%s', tostring(config.port), tostring(detail)),
       vim.log.levels.ERROR)
     return false
   end
@@ -1265,14 +1270,14 @@ start_receiver = function(overwrite_flag)
     pcall(server.close, server)
     local detail = listen_err
     if detail == nil then
-      detail = '无法监听 ' .. HTTP_HOST .. ':' .. tostring(config.port) .. '（端口可能被占用）'
+      detail = t('无法监听 %s:%s（端口可能被占用）', HTTP_HOST, tostring(config.port))
     end
-    notify('接收服务监听失败: ' .. tostring(detail), vim.log.levels.ERROR)
+    notify(t('接收服务监听失败: %s', tostring(detail)), vim.log.levels.ERROR)
     return false
   end
 
-  notify('题目接收服务已启动：http://' .. HTTP_HOST .. ':' .. tostring(config.port)
-    .. (state.receiver.overwrite and '（重复题目覆盖模式）' or ''), vim.log.levels.INFO)
+  notify(t('题目接收服务已启动：http://%s:%s%s', HTTP_HOST, tostring(config.port),
+    state.receiver.overwrite and t('（重复题目覆盖模式）') or ''), vim.log.levels.INFO)
   return true
 end
 
@@ -1290,9 +1295,9 @@ stop_receiver = function(silent)
   end
   if not silent then
     if server then
-      notify('题目接收服务已停止。', vim.log.levels.INFO)
+      notify(t('题目接收服务已停止。'), vim.log.levels.INFO)
     else
-      notify('接收服务当前未运行。', vim.log.levels.INFO)
+      notify(t('接收服务当前未运行。'), vim.log.levels.INFO)
     end
   end
 end
@@ -1309,7 +1314,7 @@ local function register_commands()
       return
     end
     if not current_problem() then
-      notify('尚未选择题目，无法打开面板；请先使用 :OjSet 或 :OjList 选择题目。', vim.log.levels.ERROR)
+      notify(t('尚未选择题目，无法打开面板；请先使用 :OjSet 或 :OjList 选择题目。'), vim.log.levels.ERROR)
       return
     end
     ui.open('list')
@@ -1320,7 +1325,7 @@ local function register_commands()
       return
     end
     if not ui.close() then
-      notify('题目面板当前未打开。', vim.log.levels.INFO)
+      notify(t('题目面板当前未打开。'), vim.log.levels.INFO)
     end
   end
 
@@ -1351,17 +1356,17 @@ local function register_commands()
   local function cmd_del(opts)
     local problem = current_problem()
     if not store.is_healthy() then
-      notify('题库不可用，无法删除样例。', vim.log.levels.ERROR)
+      notify(t('题库不可用，无法删除样例。'), vim.log.levels.ERROR)
       return
     end
     if not problem then
-      notify('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。', vim.log.levels.WARN)
+      notify(t('尚未选择题目，请先使用 :OjSet 或 :OjList 选择题目。'), vim.log.levels.WARN)
       return
     end
     local index = nil
     if opts.fargs and #opts.fargs > 0 then
       if #opts.fargs > 1 or not tostring(opts.fargs[1]):match('^%d+$') then
-        notify('用法: :OjDel [样例编号]', vim.log.levels.WARN)
+        notify(t('用法: :OjDel [样例编号]'), vim.log.levels.WARN)
         return
       end
       index = tonumber(opts.fargs[1])
@@ -1378,12 +1383,12 @@ local function register_commands()
       elseif arg == '--no-overwrite' then
         saw_no = true
       else
-        notify('用法: :OjRecv [--overwrite|--no-overwrite]', vim.log.levels.WARN)
+        notify(t('用法: :OjRecv [--overwrite|--no-overwrite]'), vim.log.levels.WARN)
         return
       end
     end
     if saw_yes and saw_no then
-      notify('--overwrite 与 --no-overwrite 不能同时使用。', vim.log.levels.WARN)
+      notify(t('--overwrite 与 --no-overwrite 不能同时使用。'), vim.log.levels.WARN)
       return
     end
     if saw_yes then
@@ -1471,7 +1476,7 @@ local function register_commands()
       return
     end
     if runner.is_busy() then
-      vim.notify('测试任务正在运行，请等待完成。', vim.log.levels.WARN)
+      vim.notify(t('测试任务正在运行，请等待完成。'), vim.log.levels.WARN)
       return
     end
     local source_path = source_context(false)
@@ -1499,7 +1504,7 @@ local function shutdown_all(silent)
   state.pending_import = nil
   initialized = false
   if not silent then
-    notify('ojtest 已关闭。', vim.log.levels.INFO)
+    notify(t('ojtest 已关闭。'), vim.log.levels.INFO)
   end
 end
 
@@ -1519,7 +1524,7 @@ end
 function M.setup(user)
   if initialized then
     if runner.is_busy() then
-      notify('测试任务正在运行，无法重新初始化 ojtest。', vim.log.levels.ERROR)
+      notify(t('测试任务正在运行，无法重新初始化 ojtest。'), vim.log.levels.ERROR)
       return M
     end
     stop_receiver(true)

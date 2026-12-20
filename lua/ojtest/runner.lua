@@ -11,6 +11,7 @@
 
 local M = {}
 
+local t = require('ojtest.i18n').t
 local uv = vim.uv or vim.loop
 local store = nil
 local config = nil
@@ -63,10 +64,10 @@ end
 local function notify_busy()
   if vim.in_fast_event() then
     vim.schedule(function()
-      vim.notify('测试任务正在运行，请等待完成。', vim.log.levels.WARN)
+      vim.notify(t('测试任务正在运行，请等待完成。'), vim.log.levels.WARN)
     end)
   else
-    vim.notify('测试任务正在运行，请等待完成。', vim.log.levels.WARN)
+    vim.notify(t('测试任务正在运行，请等待完成。'), vim.log.levels.WARN)
   end
 end
 
@@ -165,7 +166,7 @@ local function compare_output(expected, actual)
     if ok then
       return result and true or false
     end
-    notify('输出比较器出错: ' .. tostring(result), vim.log.levels.ERROR)
+    notify(t('输出比较器出错: %s', tostring(result)), vim.log.levels.ERROR)
     return false
   end
   if mode == 'exact' then
@@ -195,12 +196,12 @@ end
 
 local function make_run_dir()
   if not ensure_dir(config.temp_dir) then
-    return nil, '无法创建临时目录: ' .. tostring(config.temp_dir)
+    return nil, t('无法创建临时目录: %s', tostring(config.temp_dir))
   end
   local name = 'run-' .. tostring(vim.fn.getpid()) .. '-' .. tostring(uv.hrtime())
   local dir = vim.fs.joinpath(config.temp_dir, name)
   if not ensure_dir(dir) then
-    return nil, '无法创建本次任务临时目录: ' .. dir
+    return nil, t('无法创建本次任务临时目录: %s', dir)
   end
   return dir
 end
@@ -217,7 +218,7 @@ local function resolve_exe_path(ctx)
     }
     local ok, result = pcall(config.executable_path, info)
     if not ok then
-      return nil, '可执行文件路径策略失败: ' .. tostring(result)
+      return nil, t('可执行文件路径策略失败: %s', tostring(result))
     end
     exe = result
   elseif type(config.executable_path) == 'string' then
@@ -248,23 +249,23 @@ local function resolve_exe_path(ctx)
     exe = vim.fs.joinpath(ctx.run_dir, IS_WINDOWS and 'ojtest.exe' or 'ojtest')
   end
   if type(exe) ~= 'string' or exe == '' then
-    return nil, '可执行文件路径策略没有返回有效路径'
+    return nil, t('可执行文件路径策略没有返回有效路径')
   end
   exe = vim.fn.fnamemodify(exe, ':p')
   local parent = vim.fs.dirname(exe)
   if parent and parent ~= '' and not ensure_dir(parent) then
-    return nil, '无法创建可执行文件目录: ' .. parent
+    return nil, t('无法创建可执行文件目录: %s', parent)
   end
   local norm_exe = vim.fs.normalize(exe)
   if norm_exe == vim.fs.normalize(ctx.source_path) then
-    return nil, '可执行文件路径不能与源文件相同'
+    return nil, t('可执行文件路径不能与源文件相同')
   end
   if IS_WINDOWS then
     if norm_exe:lower() == vim.fs.normalize(config.data_file):lower() then
-      return nil, '可执行文件路径不能与题库文件相同'
+      return nil, t('可执行文件路径不能与题库文件相同')
     end
   elseif norm_exe == vim.fs.normalize(config.data_file) then
-    return nil, '可执行文件路径不能与题库文件相同'
+    return nil, t('可执行文件路径不能与题库文件相同')
   end
 
   local compiler_path = config.compiler
@@ -276,7 +277,7 @@ local function resolve_exe_path(ctx)
     local norm_compiler = vim.fs.normalize(vim.fn.fnamemodify(compiler_path, ':p'))
     local equal = IS_WINDOWS and norm_exe:lower() == norm_compiler:lower() or norm_exe == norm_compiler
     if equal then
-      return nil, '可执行文件路径不能与编译器相同'
+      return nil, t('可执行文件路径不能与编译器相同')
     end
   end
   return exe
@@ -1014,7 +1015,7 @@ run_next = function(ctx, index)
       result = final_reason
     elseif spawn_error then
       result = 'RE'
-      stderr = sanitize_utf8('无法启动程序: ' .. tostring(spawn_error))
+      stderr = sanitize_utf8(t('无法启动程序: %s', tostring(spawn_error)))
     elseif out and out.code == 0 and (out.signal or 0) == 0 then
       result = compare_output(run.output, stdout) and 'AC' or 'WA'
     else
@@ -1050,7 +1051,7 @@ run_next = function(ctx, index)
         finalize_run(out, nil)
       end, debug.traceback)
       if not ok2 then
-        notify('测试任务内部错误: ' .. tostring(err2), vim.log.levels.ERROR)
+        notify(t('测试任务内部错误: %s', tostring(err2)), vim.log.levels.ERROR)
         abort_job(ctx)
       end
     end)
@@ -1065,7 +1066,7 @@ run_next = function(ctx, index)
   }, exit_cb)
 
   if not ok or not obj_or_err then
-    finalize_run(nil, obj_or_err or '未知错误')
+    finalize_run(nil, obj_or_err or t('未知错误'))
     return
   end
   run.obj = obj_or_err
@@ -1087,7 +1088,7 @@ run_next = function(ctx, index)
   local monitor_ok = start_memory_monitor(run, obj_or_err.pid, limit_bytes)
   if not monitor_ok and not memory_warning_shown then
     memory_warning_shown = true
-    notify('无法在当前环境启动内存监控；MLE 可能无法判定。', vim.log.levels.WARN)
+    notify(t('无法在当前环境启动内存监控；MLE 可能无法判定。'), vim.log.levels.WARN)
   end
 end
 
@@ -1112,7 +1113,7 @@ local function mark_ce_and_finish(ctx, problem, error_text)
       ui.on_test_result(problem.id, test_id)
     end
   end
-  notify('编译失败，已标记 CE。\n' .. error_text, vim.log.levels.ERROR)
+  notify(t('编译失败，已标记 CE。\n%s', error_text), vim.log.levels.ERROR)
   finish_job(ctx)
 end
 
@@ -1128,7 +1129,7 @@ local function handle_compile_exit(ctx, out, spawn_error)
   local success = out ~= nil and out.code == 0 and (out.signal or 0) == 0 and not spawn_error
   local error_text = ''
   if spawn_error then
-    error_text = '无法启动编译器: ' .. tostring(spawn_error)
+    error_text = t('无法启动编译器: %s', tostring(spawn_error))
     success = false
   elseif not success then
     error_text = stderr
@@ -1136,7 +1137,7 @@ local function handle_compile_exit(ctx, out, spawn_error)
       error_text = error_text ~= '' and (error_text .. '\n' .. stdout) or stdout
     end
     if error_text == '' then
-      error_text = '编译器以状态 ' .. tostring(out and out.code) .. ' 退出'
+      error_text = t('编译器以状态 %s 退出', tostring(out and out.code))
     end
   end
 
@@ -1144,7 +1145,7 @@ local function handle_compile_exit(ctx, out, spawn_error)
     local exe_stat = ctx.exe_path and uv.fs_stat(ctx.exe_path)
     if not exe_stat or exe_stat.type ~= 'file' then
       success = false
-      error_text = '编译器退出码为 0，但没有生成可执行文件: ' .. tostring(ctx.exe_path)
+      error_text = t('编译器退出码为 0，但没有生成可执行文件: %s', tostring(ctx.exe_path))
       if stderr ~= '' then
         error_text = error_text .. '\n' .. stderr
       end
@@ -1153,14 +1154,14 @@ local function handle_compile_exit(ctx, out, spawn_error)
 
   if ctx.kind == 'compile' then
     if success then
-      local exe_note = ctx.exe_path and ('\n可执行文件: ' .. ctx.exe_path) or ''
+      local exe_note = ctx.exe_path and t('\n可执行文件: %s', ctx.exe_path) or ''
       if stderr ~= '' then
-        notify('编译警告:\n' .. stderr .. exe_note, vim.log.levels.WARN)
+        notify(t('编译警告:\n%s%s', stderr, exe_note), vim.log.levels.WARN)
       else
-        notify('编译成功。' .. exe_note, vim.log.levels.INFO)
+        notify(t('编译成功。%s', exe_note), vim.log.levels.INFO)
       end
     else
-      notify('编译失败:\n' .. error_text, vim.log.levels.ERROR)
+      notify(t('编译失败:\n%s', error_text), vim.log.levels.ERROR)
     end
     finish_job(ctx)
     return
@@ -1180,7 +1181,7 @@ local function handle_compile_exit(ctx, out, spawn_error)
     problem.compile_warning = stderr
     store.save()
     if stderr ~= '' then
-      notify('编译警告:\n' .. stderr, vim.log.levels.WARN)
+      notify(t('编译警告:\n%s', stderr), vim.log.levels.WARN)
     end
     run_next(ctx, 1)
   else
@@ -1209,7 +1210,7 @@ start_compile_phase = function(ctx)
         handle_compile_exit(ctx, out, nil)
       end, debug.traceback)
       if not ok then
-        notify('编译任务内部错误: ' .. tostring(err), vim.log.levels.ERROR)
+        notify(t('编译任务内部错误: %s', tostring(err)), vim.log.levels.ERROR)
         abort_job(ctx)
       end
     end)
@@ -1220,7 +1221,7 @@ start_compile_phase = function(ctx)
     text = true,
   }, on_exit)
   if not ok or not obj_or_err then
-    handle_compile_exit(ctx, nil, obj_or_err or '未知错误')
+    handle_compile_exit(ctx, nil, obj_or_err or t('未知错误'))
     return
   end
   ctx.compile_obj = obj_or_err
@@ -1229,7 +1230,7 @@ end
 local function prepare_ctx(kind, job, targets)
   local source = job.source_path
   if type(source) ~= 'string' or source == '' then
-    return nil, '当前 buffer 没有文件路径'
+    return nil, t('当前 buffer 没有文件路径')
   end
   local source_dir = vim.fs.dirname(source)
   if not source_dir or source_dir == '' then
@@ -1281,7 +1282,7 @@ end
 
 function M.start_test(job)
   if not initialized then
-    return false, 'runner 尚未初始化'
+    return false, t('runner 尚未初始化')
   end
   if busy then
     notify_busy()
@@ -1289,7 +1290,7 @@ function M.start_test(job)
   end
   local problem = store.find_by_id(job.problem_id)
   if not problem then
-    notify('题目不存在，无法测试', vim.log.levels.ERROR)
+    notify(t('题目不存在，无法测试'), vim.log.levels.ERROR)
     return false, 'problem'
   end
   local targets = {}
@@ -1304,13 +1305,13 @@ function M.start_test(job)
     end
   end
   if #targets == 0 then
-    notify('当前题目没有可测试的样例。', vim.log.levels.WARN)
+    notify(t('当前题目没有可测试的样例。'), vim.log.levels.WARN)
     return false, 'no-tests'
   end
 
   local ok_prepare, ctx, err = pcall(prepare_ctx, 'test', job, targets)
   if not ok_prepare or not ctx then
-    notify('无法准备测试任务: ' .. tostring(ctx or err), vim.log.levels.ERROR)
+    notify(t('无法准备测试任务: %s', tostring(ctx or err)), vim.log.levels.ERROR)
     return false, 'prepare'
   end
   busy = true
@@ -1319,7 +1320,7 @@ function M.start_test(job)
     start_compile_phase(ctx)
   end, debug.traceback)
   if not ok_start then
-    notify('启动测试任务失败: ' .. tostring(start_err), vim.log.levels.ERROR)
+    notify(t('启动测试任务失败: %s', tostring(start_err)), vim.log.levels.ERROR)
     abort_job(ctx)
     return false, 'start'
   end
@@ -1328,7 +1329,7 @@ end
 
 function M.start_compile(job)
   if not initialized then
-    return false, 'runner 尚未初始化'
+    return false, t('runner 尚未初始化')
   end
   if busy then
     notify_busy()
@@ -1336,7 +1337,7 @@ function M.start_compile(job)
   end
   local ok_prepare, ctx, err = pcall(prepare_ctx, 'compile', job, {})
   if not ok_prepare or not ctx then
-    notify('无法准备编译任务: ' .. tostring(ctx or err), vim.log.levels.ERROR)
+    notify(t('无法准备编译任务: %s', tostring(ctx or err)), vim.log.levels.ERROR)
     return false, 'prepare'
   end
   busy = true
@@ -1345,7 +1346,7 @@ function M.start_compile(job)
     start_compile_phase(ctx)
   end, debug.traceback)
   if not ok_start then
-    notify('启动编译任务失败: ' .. tostring(start_err), vim.log.levels.ERROR)
+    notify(t('启动编译任务失败: %s', tostring(start_err)), vim.log.levels.ERROR)
     abort_job(ctx)
     return false, 'start'
   end

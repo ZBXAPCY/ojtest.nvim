@@ -14,6 +14,7 @@
 
 local M = {}
 
+local t = require('ojtest.i18n').t
 local uv = vim.uv or vim.loop
 
 local config = nil
@@ -135,42 +136,42 @@ end
 
 local function normalize_test(raw, used_ids, where)
   if type(raw) ~= 'table' then
-    return nil, where .. ' 不是对象'
+    return nil, t('%s 不是对象', where)
   end
 
   local input = raw.input
   if is_null(input) then
     input = ''
   elseif type(input) ~= 'string' then
-    return nil, where .. '.input 不是字符串'
+    return nil, t('%s.input 不是字符串', where)
   end
 
   local output = raw.output
   if is_null(output) then
     output = ''
   elseif type(output) ~= 'string' then
-    return nil, where .. '.output 不是字符串'
+    return nil, t('%s.output 不是字符串', where)
   end
 
   local result = raw.result
   if is_null(result) then
     result = ''
   elseif type(result) ~= 'string' then
-    return nil, where .. '.result 不是字符串'
+    return nil, t('%s.result 不是字符串', where)
   end
 
   local actual = raw.actual
   if is_null(actual) then
     actual = ''
   elseif type(actual) ~= 'string' then
-    return nil, where .. '.actual 不是字符串'
+    return nil, t('%s.actual 不是字符串', where)
   end
 
   local stderr = raw.stderr
   if is_null(stderr) then
     stderr = ''
   elseif type(stderr) ~= 'string' then
-    return nil, where .. '.stderr 不是字符串'
+    return nil, t('%s.stderr 不是字符串', where)
   end
 
   local id
@@ -197,7 +198,7 @@ local function normalize_tests(raw, where)
     return {}
   end
   if type(raw) ~= 'table' or not is_sequence(raw) then
-    return nil, where .. '.tests 不是数组'
+    return nil, t('%s.tests 不是数组', where)
   end
   local used = {}
   local tests = {}
@@ -227,29 +228,29 @@ local function normalize_layout(raw, where)
       end
     end
   elseif not is_null(raw) then
-    notify(where .. '.layout 无效，已使用默认布局', vim.log.levels.WARN)
+    notify(t('%s.layout 无效，已使用默认布局', where), vim.log.levels.WARN)
   end
   return { widths = widths }
 end
 
 local function normalize_problem(raw, used_problem_ids, index)
-  local where = '题目 #' .. index
+  local where = t('题目 #%s', index)
   if type(raw) ~= 'table' then
-    return nil, where .. ' 不是对象'
+    return nil, t('%s 不是对象', where)
   end
   if type(raw.name) ~= 'string' then
-    return nil, where .. ' 缺少字符串 name'
+    return nil, t('%s 缺少字符串 name', where)
   end
   local name = trim(raw.name)
   if name == '' then
-    return nil, where .. ' 的 name 为空'
+    return nil, t('%s 的 name 为空', where)
   end
 
   local url = raw.url
   if is_null(url) then
     url = ''
   elseif type(url) ~= 'string' then
-    return nil, where .. ' 的 url 不是字符串'
+    return nil, t('%s 的 url 不是字符串', where)
   else
     url = trim(url)
   end
@@ -258,7 +259,7 @@ local function normalize_problem(raw, used_problem_ids, index)
   if is_null(group) then
     group = ''
   elseif type(group) ~= 'string' then
-    return nil, where .. ' 的 group 不是字符串'
+    return nil, t('%s 的 group 不是字符串', where)
   else
     group = trim(group)
   end
@@ -295,14 +296,14 @@ local function normalize_problem(raw, used_problem_ids, index)
   if is_null(compile_error) then
     compile_error = ''
   elseif type(compile_error) ~= 'string' then
-    return nil, where .. ' 的 compile_error 不是字符串'
+    return nil, t('%s 的 compile_error 不是字符串', where)
   end
 
   local compile_warning = raw.compile_warning
   if is_null(compile_warning) then
     compile_warning = ''
   elseif type(compile_warning) ~= 'string' then
-    return nil, where .. ' 的 compile_warning 不是字符串'
+    return nil, t('%s 的 compile_warning 不是字符串', where)
   end
 
   local problem = {
@@ -321,10 +322,10 @@ local function normalize_problem(raw, used_problem_ids, index)
 end
 
 local function notify_save_error(err)
-  local msg = tostring(err or '未知错误')
+  local msg = tostring(err or t('未知错误'))
   if msg ~= last_save_error then
     last_save_error = msg
-    notify('保存题库失败: ' .. msg .. '（' .. tostring(store_path) .. '）', vim.log.levels.ERROR)
+    notify(t('保存题库失败: %s（%s）', msg, tostring(store_path)), vim.log.levels.ERROR)
   end
   return false
 end
@@ -346,7 +347,7 @@ local function ensure_parent_dir(path)
   if check and check.type == 'directory' then
     return true
   end
-  return false, '无法创建目录 ' .. dir
+  return false, t('无法创建目录 %s', dir)
 end
 
 -- Write file atomically.  Returns true or nil, error.
@@ -372,7 +373,7 @@ local function write_atomic(path, data)
       break
     end
     if written <= 0 then
-      werr = '写入长度为 0'
+      werr = t('写入长度为 0')
       break
     end
     offset = offset + written
@@ -403,18 +404,18 @@ local function load_ui_state()
     return
   end
   if stat.type ~= 'file' then
-    notify('UI 状态路径不是普通文件，已使用默认面板高度: ' .. tostring(ui_path), vim.log.levels.WARN)
+    notify(t('UI 状态路径不是普通文件，已使用默认面板高度: %s', tostring(ui_path)), vim.log.levels.WARN)
     return
   end
   local ok_read, lines = pcall(vim.fn.readfile, ui_path, 'b')
   if not ok_read or type(lines) ~= 'table' then
-    notify('无法读取 UI 状态文件，已使用默认面板高度: ' .. tostring(ui_path), vim.log.levels.WARN)
+    notify(t('无法读取 UI 状态文件，已使用默认面板高度: %s', tostring(ui_path)), vim.log.levels.WARN)
     return
   end
   local ok_decode, decoded = pcall(vim.json.decode, table.concat(lines, '\n'))
   if not ok_decode or type(decoded) ~= 'table' or type(decoded.panel_height) ~= 'number'
     or decoded.panel_height < 1 or decoded.panel_height ~= decoded.panel_height then
-    notify('UI 状态文件无效，已使用默认面板高度: ' .. tostring(ui_path), vim.log.levels.WARN)
+    notify(t('UI 状态文件无效，已使用默认面板高度: %s', tostring(ui_path)), vim.log.levels.WARN)
     return
   end
   panel_height = math.max(1, math.floor(decoded.panel_height))
@@ -426,12 +427,12 @@ local function save_ui_state()
   end
   local ok, data = pcall(vim.json.encode, { panel_height = panel_height })
   if not ok then
-    notify('保存全局面板高度失败: ' .. tostring(data), vim.log.levels.ERROR)
+    notify(t('保存全局面板高度失败: %s', tostring(data)), vim.log.levels.ERROR)
     return false
   end
   local written, err = write_atomic(ui_path, data .. '\n')
   if not written then
-    notify('保存全局面板高度失败: ' .. tostring(err) .. '（' .. tostring(ui_path) .. '）',
+    notify(t('保存全局面板高度失败: %s（%s）', tostring(err), tostring(ui_path)),
       vim.log.levels.ERROR)
     return false
   end
@@ -454,14 +455,14 @@ function M.setup(opts)
     local absent = stat_err == nil or tostring(stat_err):match('ENOENT')
       or tostring(stat_err):match('no such file')
     if not absent then
-      load_error = '无法访问题库文件: ' .. tostring(stat_err)
+      load_error = t('无法访问题库文件: %s', tostring(stat_err))
       notify(load_error, vim.log.levels.ERROR)
       initialized = true
       return false
     end
 
     if not ensure_parent_dir(store_path) then
-      load_error = '无法创建题库目录: ' .. tostring(vim.fs.dirname(store_path))
+      load_error = t('无法创建题库目录: %s', tostring(vim.fs.dirname(store_path)))
       notify(load_error, vim.log.levels.ERROR)
       initialized = true
       return false
@@ -470,7 +471,7 @@ function M.setup(opts)
     initialized = true
     local ok, err = write_atomic(store_path, '[]\n')
     if not ok then
-      load_error = '无法初始化题库文件，未写入: ' .. tostring(err) .. '（' .. store_path .. '）'
+      load_error = t('无法初始化题库文件，未写入: %s（%s）', tostring(err), store_path)
       notify(load_error, vim.log.levels.ERROR)
       return false
     end
@@ -478,7 +479,7 @@ function M.setup(opts)
   end
 
   if stat.type ~= 'file' then
-    load_error = '题库路径不是普通文件: ' .. store_path
+    load_error = t('题库路径不是普通文件: %s', store_path)
     notify(load_error, vim.log.levels.ERROR)
     initialized = true
     return false
@@ -486,7 +487,7 @@ function M.setup(opts)
 
   local read_ok, lines = pcall(vim.fn.readfile, store_path, 'b')
   if not read_ok or type(lines) ~= 'table' then
-    load_error = '无法读取题库文件: ' .. tostring(lines)
+    load_error = t('无法读取题库文件: %s', tostring(lines))
     notify(load_error, vim.log.levels.ERROR)
     initialized = true
     return false
@@ -496,7 +497,7 @@ function M.setup(opts)
   content = content:gsub('^\239\187\191', '')
   local first = content:match('^%s*(.)')
   if first ~= '[' then
-    load_error = '题库文件顶层必须是 JSON 数组，未修改文件: ' .. store_path
+    load_error = t('题库文件顶层必须是 JSON 数组，未修改文件: %s', store_path)
     notify(load_error, vim.log.levels.ERROR)
     initialized = true
     return false
@@ -504,13 +505,13 @@ function M.setup(opts)
 
   local decode_ok, decoded = pcall(vim.json.decode, content)
   if not decode_ok then
-    load_error = '题库 JSON 解析失败，未修改文件（请先修复）: ' .. tostring(decoded)
+    load_error = t('题库 JSON 解析失败，未修改文件（请先修复）: %s', tostring(decoded))
     notify(load_error, vim.log.levels.ERROR)
     initialized = true
     return false
   end
   if type(decoded) ~= 'table' or not is_sequence(decoded) then
-    load_error = '题库文件顶层不是数组，未修改文件: ' .. store_path
+    load_error = t('题库文件顶层不是数组，未修改文件: %s', store_path)
     notify(load_error, vim.log.levels.ERROR)
     initialized = true
     return false
@@ -521,7 +522,7 @@ function M.setup(opts)
   for i, item in ipairs(decoded) do
     local problem, err = normalize_problem(item, used_ids, i)
     if not problem then
-      load_error = '题库数据无效，未修改文件: ' .. tostring(err)
+      load_error = t('题库数据无效，未修改文件: %s', tostring(err))
       notify(load_error, vim.log.levels.ERROR)
       initialized = true
       return false
@@ -539,12 +540,12 @@ function M.save()
     return false
   end
   if load_error then
-    notify('题库文件损坏，拒绝写入以避免覆盖: ' .. tostring(load_error), vim.log.levels.ERROR)
+    notify(t('题库文件损坏，拒绝写入以避免覆盖: %s', tostring(load_error)), vim.log.levels.ERROR)
     return false
   end
   local ok, data = pcall(vim.json.encode, problems)
   if not ok then
-    return notify_save_error('JSON 编码失败: ' .. tostring(data))
+    return notify_save_error(t('JSON 编码失败: %s', tostring(data)))
   end
   local written, err = write_atomic(store_path, data .. '\n')
   if not written then
@@ -656,23 +657,23 @@ end
 
 function M.normalize_import(payload)
   if type(payload) ~= 'table' or is_sequence(payload) then
-    return nil, '请求体不是题目对象'
+    return nil, t('请求体不是题目对象')
   end
 
   local name = payload.name
   if type(name) ~= 'string' then
-    return nil, '缺少字符串字段 name'
+    return nil, t('缺少字符串字段 name')
   end
   name = trim(name)
   if name == '' then
-    return nil, '字段 name 为空'
+    return nil, t('字段 name 为空')
   end
 
   local url = payload.url
   if is_null(url) then
     url = ''
   elseif type(url) ~= 'string' then
-    return nil, '字段 url 不是字符串'
+    return nil, t('字段 url 不是字符串')
   else
     url = trim(url)
   end
@@ -681,7 +682,7 @@ function M.normalize_import(payload)
   if is_null(group) then
     group = ''
   elseif type(group) ~= 'string' then
-    return nil, '字段 group 不是字符串'
+    return nil, t('字段 group 不是字符串')
   else
     group = trim(group)
   end
@@ -690,25 +691,25 @@ function M.normalize_import(payload)
   if is_null(raw_tests) then
     raw_tests = {}
   elseif type(raw_tests) ~= 'table' or not is_sequence(raw_tests) then
-    return nil, '字段 tests 不是数组'
+    return nil, t('字段 tests 不是数组')
   end
 
   local tests = {}
   for i, item in ipairs(raw_tests) do
     if type(item) ~= 'table' then
-      return nil, 'tests[' .. i .. '] 不是对象'
+      return nil, t('tests[%s] 不是对象', i)
     end
     local input = item.input
     if is_null(input) then
       input = ''
     elseif type(input) ~= 'string' then
-      return nil, 'tests[' .. i .. '].input 不是字符串'
+      return nil, t('tests[%s].input 不是字符串', i)
     end
     local output = item.output
     if is_null(output) then
       output = ''
     elseif type(output) ~= 'string' then
-      return nil, 'tests[' .. i .. '].output 不是字符串'
+      return nil, t('tests[%s].output 不是字符串', i)
     end
     tests[i] = {
       id = default_id('t', nil),
@@ -737,14 +738,14 @@ end
 
 function M.new_local(name)
   if type(name) ~= 'string' then
-    return nil, '题目名称必须是字符串'
+    return nil, t('题目名称必须是字符串')
   end
   name = trim(name)
   if name == '' then
-    return nil, '题目名称不能为空'
+    return nil, t('题目名称不能为空')
   end
   if M.name_exists(name) then
-    return nil, '题目名称已存在: ' .. name
+    return nil, t('题目名称已存在: %s', name)
   end
   return {
     id = default_id('p', nil),
@@ -786,7 +787,7 @@ function M.overwrite(problem, incoming)
     end
   end
   if not idx then
-    return nil, '题目不存在'
+    return nil, t('题目不存在')
   end
 
   local old = problems[idx]

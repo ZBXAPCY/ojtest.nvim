@@ -1,40 +1,44 @@
 # ojtest.nvim
 
-面向竞赛编程的 Neovim 插件：接收 Competitive Companion 推送的题目，维护本地 JSON
-题库，并在编辑器底部用四个并排面板管理样例、编辑输入/预期输出和查看测试结果。
+English | [简体中文](README.zh-CN.md)
 
-- 插件名：`ojtest.nvim`
-- Lua 模块：`ojtest`
-- 配置入口：`require("ojtest").setup({ ... })`
-- 命令前缀：`Oj`
-- 默认题库：`stdpath("data") .. "/ojtest/problems.json"`
+> UI messages follow Neovim's language setting (`v:lang`/locale): Chinese for Chinese locales and English otherwise. Other language locales use English.
 
-不依赖任何第三方 Neovim 插件，要求 Neovim 0.10+。实现保持在 4 个 Lua 文件中：
+A Neovim plugin for competitive programming: it receives problems pushed by Competitive Companion, maintains a local JSON problem bank, and uses four side-by-side panels at the bottom of the editor to manage samples, edit input/expected output, and view test results.
+
+- Plugin name: `ojtest.nvim`
+- Lua module: `ojtest`
+- Configuration entry point: `require("ojtest").setup({ ... })`
+- Command prefix: `Oj`
+- Default problem bank: `stdpath("data") .. "/ojtest/problems.json"`
+
+It does not depend on any third-party Neovim plugins and requires Neovim 0.10+. The implementation stays in 5 Lua files:
 
 ```text
-lua/ojtest/init.lua     配置、接收服务、选择/导入/覆盖、命令、生命周期
-lua/ojtest/store.lua    JSON 题库、校验、原子写入
-lua/ojtest/ui.lua       四面板、buffer、布局、鼠标/键盘交互
-lua/ojtest/runner.lua   编译、运行、状态判定、TLE/OLE/MLE、任务锁
+lua/ojtest/init.lua     configuration, receive server, selection/import/overwrite, commands, lifecycle
+lua/ojtest/store.lua    JSON problem bank, validation, atomic writes
+lua/ojtest/ui.lua       four panels, buffers, layout, mouse/keyboard interaction
+lua/ojtest/runner.lua   compilation, execution, status determination, TLE/OLE/MLE, task lock
+lua/ojtest/i18n.lua     runtime Chinese/English localization
 ```
 
-## 安装
+## Installation
 
-GitHub 仓库：[ZBXAPCY/ojtest.nvim](https://github.com/ZBXAPCY/ojtest.nvim)。
+GitHub repository: [ZBXAPCY/ojtest.nvim](https://github.com/ZBXAPCY/ojtest.nvim).
 
-使用 lazy.nvim：
+With lazy.nvim:
 
 ```lua
 {
   "ZBXAPCY/ojtest.nvim",
   opts = {
     port = 10043,
-    -- 其余配置见下方
+    -- see below for the rest of the configuration
   },
 }
 ```
 
-也可以手动安装，把仓库目录加入 `runtimepath`，然后调用 `setup()`（`setup` 会注册全部命令）：
+You can also install manually by adding the repository directory to `runtimepath`, then calling `setup()` (`setup` registers all commands):
 
 ```lua
 vim.opt.rtp:prepend("/path/to/ojtest.nvim")
@@ -49,103 +53,93 @@ require("ojtest").setup({
   memory_limit = 256,         -- MB
   output_limit = 1024 * 1024, -- bytes (stdout)
   auto_open = true,
-  panel_height = 8,           -- 初始/默认全局面板高度；用户调整后全局保存
-  panel_widths = { 1, 1, 1 }, -- 三个内容窗口的初始比例，随后每道题独立保存
+  panel_height = 8,           -- Initial/default global panel height; saved globally after the user resizes it
+  panel_widths = { 1, 1, 1 }, -- Initial ratios of the three content windows; then saved per problem
   compare = "trim",           -- "trim" | "exact" | function(expected, actual)
 })
 ```
 
-`setup()` 不会自动启动接收服务，也不会自动打开面板。它会把题库中 `last_selected`
-记录的题目恢复为当前选中题目；没有选择记录时当前题目为空。
-重复调用 `setup()` 会关闭旧服务/面板并重新加载配置；有测试任务运行时会拒绝重载。
+`setup()` does not automatically start the receive server or open the panels. It restores the problem recorded in `last_selected` in the problem bank as the current problem; when there is no selection record, the current problem is empty.
+Calling `setup()` again closes the old service/panels and reloads the configuration; reloading is refused while a test task is running.
 
-### 配置项
+### Configuration options
 
-| 配置 | 默认值 | 说明 |
+| Option | Default | Description |
 |---|---|---|
-| `port` | `10043` | 接收服务端口，固定监听 `127.0.0.1` |
-| `data_file` | `stdpath("data")/ojtest/problems.json` | JSON 题库路径 |
-| `compiler` | `g++` | 编译器可执行文件（可为绝对路径） |
-| `compile_args` | `{"-std=c++14","-O2","-pipe"}` | 编译参数数组 |
-| `temp_dir` | `stdpath("cache")/ojtest` | 每次任务创建独立子目录 |
-| `executable_path` | `nil` | `nil` 时测试任务使用临时目录、`:OjCompile` 使用源文件同目录；字符串为固定路径；函数接收 `{source, source_dir, temp_dir, problem_id, run_id}` 返回路径。`:OjCompile` 的产物会保留 |
-| `time_limit` | `2000` | 每个进程的时间限制（毫秒） |
-| `memory_limit` | `256` | 每个进程的内存限制（MB） |
-| `output_limit` | `1048576` | stdout 字节上限；stderr 固定上限 1 MiB |
-| `auto_open` | `true` | 仅控制接收新题目后是否选定并打开面板 |
-| `panel_height` | `8` | 全局面板初始高度；用户调整后全局保存，受终端可用高度限制，不再有 1/3 限制 |
-| `panel_widths` | `{1,1,1}` | 三个内容窗口的初始宽度比例，之后每道题独立保存 |
-| `compare` | `"trim"` | 输出比较策略 |
+| `port` | `10043` | Receive server port; always listens on `127.0.0.1` |
+| `data_file` | `stdpath("data")/ojtest/problems.json` | JSON problem bank path |
+| `compiler` | `g++` | Compiler executable (may be an absolute path) |
+| `compile_args` | `{"-std=c++14","-O2","-pipe"}` | Array of compiler arguments |
+| `temp_dir` | `stdpath("cache")/ojtest` | A separate subdirectory is created for each task |
+| `executable_path` | `nil` | When `nil`, test tasks use the temporary directory and `:OjCompile` uses the source file's directory; a string is used as a fixed path; a function receives `{source, source_dir, temp_dir, problem_id, run_id}` and returns a path. The `:OjCompile` output is kept |
+| `time_limit` | `2000` | Time limit per process (milliseconds) |
+| `memory_limit` | `256` | Memory limit per process (MB) |
+| `output_limit` | `1048576` | stdout byte limit; stderr has a fixed limit of 1 MiB |
+| `auto_open` | `true` | Only controls whether receiving a new problem selects it and opens the panels |
+| `panel_height` | `8` | Initial global panel height; saved globally after the user resizes it, limited by the terminal's available height, and no longer capped at 1/3 |
+| `panel_widths` | `{1,1,1}` | Initial width ratios of the three content windows, saved per problem afterwards |
+| `compare` | `"trim"` | Output comparison strategy |
 
-`sample_list_width` 已废弃：样例列表宽度现在按样例数量自动计算，传入该配置会告警且不会生效。
+`sample_list_width` is deprecated: the sample list width is now calculated automatically from the number of samples, and passing this option produces a warning and has no effect.
 
-配置会做类型/范围校验；非法项回退到默认值并通过 `vim.notify` 提示。错误级
-通知会安排到主循环执行，不会让正在执行的用户命令异常中断。
+Configuration values are type/range validated; invalid options fall back to defaults and a message is shown via `vim.notify`. Error-level notifications are scheduled to run on the main loop, so they do not abnormally interrupt a user command that is running.
 
-## 命令
+## Commands
 
-| 命令 | 作用 |
+| Command | Effect |
 |---|---|
-| `:OjRecv [--overwrite\|--no-overwrite]` | 启动接收服务；运行中再次执行可切换覆盖模式（不会创建第二个服务） |
-| `:OjRecvStop` | 停止接收服务 |
-| `:OjSet {题目名称}` | 按名称选择题目；支持 Tab 补全和空格；会打开/刷新面板 |
-| `:OjNew [题目名称]` | 创建本地题目；无参数时提示输入；创建后自动选中并打开面板 |
-| `:OjList` | 用 `vim.ui.select` 查看并选择题库题目 |
-| `:OjOpen` | 为当前已选题目打开面板；没有当前题目时报错且不打开面板；不改变选择/历史记录 |
-| `:OjClose` | 关闭面板；保留选择、上次样例和题库数据 |
-| `:OjAdd` | 在当前题目末尾添加空白样例，刷新面板并聚焦输入窗口 |
-| `:OjDel [编号]` | 删除指定样例（默认当前样例），焦点移到上方邻居（没有则下方），更新编号 |
-| `:OjDelProblem [题目名称]` | 删除当前题目（默认）或指定名称的题目；删除当前题目时清空选择并关闭面板 |
-| `:OjTest` | 编译并测试当前样例；面板关闭时自动恢复完整面板 |
-| `:OjAll` | 只编译一次，依次测试当前题目的所有样例 |
-| `:OjCompile` | 只编译当前 CPP buffer；不要求已选择题目、不打开面板，并保留可执行文件 |
-| `:OjOverwrite` | 用最近一次被默认规则忽略的重复题目数据进行显式覆盖 |
+| `:OjRecv [--overwrite\|--no-overwrite]` | Starts the receive server; running it again while active toggles overwrite mode (it does not create a second server) |
+| `:OjRecvStop` | Stops the receive server |
+| `:OjSet {problem name}` | Selects a problem by name; supports Tab completion and spaces; opens/refreshes the panels |
+| `:OjNew [problem name]` | Creates a local problem; prompts for input when no argument is given; selects it and opens the panels automatically after creation |
+| `:OjList` | Views and selects a problem from the bank with `vim.ui.select` |
+| `:OjOpen` | Opens the panels for the currently selected problem; reports an error and does not open the panels when there is no current problem; does not change the selection/history |
+| `:OjClose` | Closes the panels; keeps the selection, last sample, and problem bank data |
+| `:OjAdd` | Appends a blank sample to the end of the current problem, refreshes the panels, and focuses the input window |
+| `:OjDel [index]` | Deletes the specified sample (defaults to the current sample), moves focus to the neighbour above (or below if there is none), and updates the numbering |
+| `:OjDelProblem [problem name]` | Deletes the current problem (default) or the problem with the given name; deleting the current problem clears the selection and closes the panels |
+| `:OjTest` | Compiles and tests the current sample; automatically restores the full panels when the panels are closed |
+| `:OjAll` | Compiles only once and then tests all samples of the current problem in order |
+| `:OjCompile` | Only compiles the current CPP buffer; does not require a selected problem, does not open the panels, and keeps the executable |
+| `:OjOverwrite` | Explicitly overwrites using the most recent duplicate problem data that was ignored by the default rules |
 
-测试/编译命令要求**当前窗口的当前 buffer** 的 `filetype` 为 `cpp` 且有文件路径。
+Test/compile commands require the **current buffer of the current window** to have `filetype` set to `cpp` and to have a file path.
 
-所有接受**已有题目名称**的命令参数（`:OjSet`、`:OjDelProblem`）都提供 Tab 补全；
-`:OjNew` 用于创建新名称，因此不提供旧题库名称补全。
-如果焦点在插件面板内，请先回到编辑器再执行。测试前会自动保存已修改的当前源文件，
-但不会把源文件路径保存进题目。
+All command arguments that accept an **existing problem name** (`:OjSet`, `:OjDelProblem`) support Tab completion; `:OjNew` is used to create new names, so it does not complete existing names from the problem bank.
+If focus is inside the plugin panels, return to the editor before running a command. Before testing, the modified current source file is saved automatically, but the source file path is not stored in the problem.
 
-## 接收服务
+## Receive server
 
-- 监听 `http://127.0.0.1:10043/`，可用配置改变端口。
-- 使用 `vim.uv` TCP 服务实现 HTTP：解析请求行与 Header，要求 `Content-Length`，
-  支持 TCP 分片、HTTP/1.0/1.1、`Expect: 100-continue` 和 CORS 预检（OPTIONS）。
-- Header 上限 64 KiB，Body 上限 8 MiB；超限返回 413/431。
-- 仅处理 POST；其他方法返回 405（OPTIONS 返回 204）。不支持的
-  `Transfer-Encoding` 返回 501。
-- 网络回调只在快速事件上下文中收集字节，解析、存储和 UI 更新均调度到主循环执行。
-- 启动/停止/重入检查见命令。监听失败会 `vim.notify`。
-- `VimLeavePre` 会关闭服务、客户端和所有定时器。
+- Listens on `http://127.0.0.1:10043/`; the port can be changed in configuration.
+- Implements HTTP with a `vim.uv` TCP server: parses the request line and headers, requires `Content-Length`, and supports TCP fragmentation, HTTP/1.0/1.1, `Expect: 100-continue`, and CORS preflight (OPTIONS).
+- Header limit 64 KiB, body limit 8 MiB; exceeding either returns 413/431.
+- Handles POST only; other methods return 405 (OPTIONS returns 204). Unsupported `Transfer-Encoding` returns 501.
+- Network callbacks only collect bytes in the fast-event context; parsing, storage, and UI updates are all scheduled to run on the main loop.
+- See Commands for start/stop/re-entry checks. A failed listen calls `vim.notify`.
+- `VimLeavePre` closes the server, clients, and all timers.
 
-### 题目接收与覆盖
+### Problem receiving and overwriting
 
-- 字段：`name`（必需）、`url`、`group`、`tests`；每个样例取 `input`、`output`。
-- 已有题目按 URL 判断。没有 URL 的接收数据，按同名且现有题目也没有 URL 判断重复。
-- 默认**不覆盖**：重复题目只提示，并把它保留为内存中的“待覆盖”数据，不修改现有题目
-  的样例、状态、实际输出、布局或当前选择。提示中会告知可使用 `:OjOverwrite` 或
-  `:OjRecv --overwrite`。
-- `:OjRecv --overwrite` 启动/切换到显式覆盖模式；`:OjRecv --no-overwrite` 关闭。
-- 显式覆盖保留内部题目 id、布局和 `last_selected` 标记；样例替换为新接收的样例，
-  测试结果/实际输出清空，`last_sample` 在不越界时保留，否则回到第一个样例。
-- 覆盖成功后清空对应待覆盖数据。待覆盖数据只保存在当前 Neovim 会话内存中。
+- Fields: `name` (required), `url`, `group`, `tests`; each sample takes `input` and `output`.
+- Existing problems are matched by URL. Received data without a URL is treated as a duplicate when the name matches and the existing problem also has no URL.
+- By default there is **no overwrite**: duplicate problems only produce a notification, and their data is kept in memory as "pending overwrite" without modifying the existing problem's samples, status, actual output, layout, or current selection. The notification informs the user that `:OjOverwrite` or `:OjRecv --overwrite` can be used.
+- `:OjRecv --overwrite` starts/switches to explicit overwrite mode; `:OjRecv --no-overwrite` turns it off.
+- Explicit overwrite keeps the internal problem id, layout, and `last_selected` flag; samples are replaced with the newly received samples, test results/actual output are cleared, and `last_sample` is kept if it stays in range, otherwise it falls back to the first sample.
+- After a successful overwrite, the corresponding pending-overwrite data is cleared. Pending-overwrite data is kept only in the current Neovim session's memory.
 
-### auto_open 的精确行为
+### Exact behavior of auto_open
 
 - `auto_open = true`
-  - 收到**新题目**并成功保存：设为当前题目、更新持久化的上次选择记录、打开或刷新面板。
-  - 收到重复题目但默认不覆盖：不改选择、不打开/刷新面板；上述自动行为不能绕过覆盖规则。
+  - When a **new problem** is received and saved successfully: it becomes the current problem, the persisted last-selection record is updated, and the panels are opened or refreshed.
+  - When a duplicate problem is received and the default is not to overwrite: the selection is not changed and the panels are not opened/refreshed; the automatic behavior above cannot bypass the overwrite rules.
 - `auto_open = false`
-  - 新题目只保存，不改变当前选择、不打开面板、不更新上次选择记录。
-  - 显式覆盖已经存在的题目时也不改变题目选择或历史记录；若被覆盖题目正是当前题目且
-    面板本来已打开，会刷新其内容，避免 Stale buffer 后续写回新数据。
-- `setup()` 会恢复持久化的 `last_selected` 题目，但不会自动打开面板。
+  - New problems are only saved; the current selection is not changed, the panels are not opened, and the last-selection record is not updated.
+  - Explicitly overwriting an existing problem also does not change the problem selection or history; if the overwritten problem is the current problem and the panels were already open, their content is refreshed to prevent a stale buffer from later writing back to the new data.
+- `setup()` restores the persisted `last_selected` problem, but does not open the panels automatically.
 
-## 题库数据
+## Problem bank data
 
-JSON 顶层是数组。示例：
+The JSON top level is an array. Example:
 
 ```json
 [
@@ -173,264 +167,188 @@ JSON 顶层是数组。示例：
 ]
 ```
 
-- `id` 是内部稳定 id；样例 id 用于异步回调锁定对象，避免切换/删除样例后串数据。
-- `last_sample` 使用 0 表示“没有样例/未聚焦”；有样例时始终为合法 1-based 下标。
-- `last_selected` 持久化上一次选定/当前选定的题目；`setup()` 会用它恢复当前题目，
-  但不会因此自动打开面板。面板是否打开不持久化。
-- `layout.widths` 保存三个内容窗口的相对比例，三个值的和在使用时会归一化。
-  样例列表宽度由样例数量动态计算，不保存。
-- 面板高度是全局状态，不写入题目数组，而是保存在 `data_file` 同路径下的
-  `<data_file>.ui.json`（例如 `problems.json.ui.json`）中。旧数据中的
-  `layout.height` 会被忽略。
-- `compile_error`/`compile_warning` 保存最近一次测试流程的编译器错误/警告文本。
-- 加载时允许扩展字段并保留问题级和样例级未知字段。
-- 题目 id、样例 id 缺失时会临时生成（下次写入时持久化）。
+- `id` is a stable internal id; sample ids are used to lock objects in asynchronous callbacks, preventing data from being mixed up after switching/deleting samples.
+- `last_sample` uses 0 to mean "no samples/not focused"; when samples exist it is always a valid 1-based index.
+- `last_selected` persists the problem that was last/currently selected; `setup()` uses it to restore the current problem, but does not open the panels automatically because of it. Whether the panels are open is not persisted.
+- `layout.widths` stores the relative ratios of the three content windows; the sum of the three values is normalized when used. The sample list width is calculated dynamically from the number of samples and is not stored.
+- Panel height is global state and is not written into the problem array; instead it is stored in `<data_file>.ui.json` (for example `problems.json.ui.json`) at the same path as `data_file`. `layout.height` in old data is ignored.
+- `compile_error`/`compile_warning` store the compiler error/warning text from the most recent test run.
+- Loading allows extended fields and preserves unknown fields at both the problem and sample levels.
+- Missing problem ids and sample ids are generated temporarily (and persisted on the next write).
 
-数据保存：
+Data saving:
 
-- 每次编辑（`TextChanged`/`TextChangedI`/`BufLeave`）、切换样例/题目、添加/删除样例、
-  布局变化、测试完成、覆盖、显式选择时同步写入。
-- 使用同目录临时文件 + rename 原子替换；为保证交互流畅不再额外 `fsync`。写入仍是
-  同步的，不采用异步延迟写入，从而避免“旧题目的延迟写覆盖新题目”。
-- JSON 解析失败、顶层不是数组或结构明显损坏时会提示并拒绝任何写入，不会覆盖损坏文件。
-- 文件不存在时自动创建并写入 `[]`。
-- 面板高度调整只写入 `data_file .. ".ui.json"` 侧车文件，不改写题目数组。
-- 添加/删除样例、删除题目、本地创建、导入和覆盖都会在写入失败时回滚内存状态并提示，
-  不会出现“界面删了但磁盘没删”的半成功状态。
+- Writes synchronously on every edit (`TextChanged`/`TextChangedI`/`BufLeave`), sample/problem switch, sample add/delete, layout change, test completion, overwrite, and explicit selection.
+- Uses a temporary file in the same directory plus rename for atomic replacement; no extra `fsync` is performed, to keep interaction smooth. Writes are still synchronous and do not use asynchronous delayed writes, avoiding "a delayed write of an old problem overwriting a new problem".
+- If JSON parsing fails, the top level is not an array, or the structure is obviously corrupt, a notification is shown and all writes are refused, so a corrupt file is never overwritten.
+- If the file does not exist, it is created automatically and `[]` is written.
+- Panel height adjustments are written only to the `data_file .. ".ui.json"` sidecar file and do not rewrite the problem array.
+- Adding/deleting samples, deleting problems, local creation, import, and overwrite all roll back the in-memory state and notify when a write fails, so there is no half-successful state where "the UI deleted it but the disk did not".
 
-交互性能：
+Interaction performance:
 
-- 写入改用临时文件 rename 原子替换，不再额外 fsync，避免交互时偶发的长时间落盘等待。
-- 面板布局只在窗口实际尺寸需要变化时才调用窗口 resize API，避免每次 `:OjAdd`/`:OjOpen`
-  都强制重排四个窗口。
-- 删除样例列表的 `<LeftMouse>` 映射，避免它拦截 winbar 按钮并产生无谓的样例切换/保存；
-  鼠标点样例由 Neovim 原生处理和 `CursorMoved` 负责。
-- 样例列表的 `dd`、`+`、`-` 均直接触发同一套业务处理。
+- Writes use temp-file rename atomic replacement with no extra fsync, avoiding occasional long disk-wait stalls during interaction.
+- Panel layout only calls the window resize API when the actual window size needs to change, avoiding forcing a rearrangement of the four windows on every `:OjAdd`/`:OjOpen`.
+- The sample list's `<LeftMouse>` mapping was removed so it no longer intercepts winbar buttons and causes unnecessary sample switches/saves; mouse clicks on samples are handled by Neovim natively and by `CursorMoved`.
+- `dd`, `+`, and `-` in the sample list all directly trigger the same business handling.
 
-## 选择持久化与面板
+## Selection persistence and panels
 
-- 当前选定题目：由 `:OjSet`、`:OjList` 的选择、导入新题目且 `auto_open=true`、
-  本地创建题目、显式覆盖且 `auto_open=true` 更新。
-- `last_selected` 标记会在上述选择时立即持久化。`setup()`（包括关闭 Neovim 后重新
-  打开）会读取该标记并把对应题目恢复为当前题目；没有标记时当前题目为空。
-- 面板是否打开与选择分开管理且不持久化：`setup()` 不会自动打开面板；`:OjClose`
-  不删除选择，`:OjOpen` 也不改变选择。
-- `:OjOpen` 要求存在当前选定题目；没有时通过 `vim.notify` 报错并且不打开任何面板，
-  不会创建空题目面板。
-- `:OjSet` 始终会打开面板（已打开则立即切换四面板）。
-- 面板已打开时选择新题目，会先保存旧题目编辑与布局，再恢复新题目的 `last_sample`
-  和独立布局。
-- 关闭面板不删除题目选择，不改变上次样例或历史记录。
-- 测试当前/全部样例时若面板关闭，会自动恢复完整面板且不抢走编辑器焦点。
-- 测试单个样例时面板中选中的是该样例；测试全部样例时恢复该题目最近聚焦的样例，
-  后台运行其他样例不会抢焦点或改写当前显示的实际输出。
+- Current selected problem: updated by `:OjSet`, selection in `:OjList`, importing a new problem with `auto_open=true`, local problem creation, and explicit overwrite with `auto_open=true`.
+- The `last_selected` flag is persisted immediately on the selections above. `setup()` (including after closing and reopening Neovim) reads this flag and restores the corresponding problem as the current problem; when there is no flag, the current problem is empty.
+- Whether the panels are open is managed separately from selection and is not persisted: `setup()` does not open the panels automatically; `:OjClose` does not delete the selection, and `:OjOpen` does not change the selection.
+- `:OjOpen` requires a currently selected problem; when there is none, it reports an error via `vim.notify` and does not open any panel, and does not create an empty problem panel.
+- `:OjSet` always opens the panels (if already open, it immediately switches to the four panels).
+- When the panels are open and a new problem is selected, edits and layout of the old problem are saved first, then the new problem's `last_sample` and independent layout are restored.
+- Closing the panels does not delete the problem selection or change the last sample or history records.
+- When testing the current/all samples while the panels are closed, the full panels are restored automatically without stealing focus from the editor.
+- When testing a single sample, that sample is selected in the panels; when testing all samples, the problem's most recently focused sample is restored, and running other samples in the background does not steal focus or overwrite the currently displayed actual output.
 
-### 补全与题目列表
+### Completion and problem list
 
-- `:OjSet` 和 `:OjDelProblem` 的题目名称参数补全内容实时读取 JSON 题库中的题目名称，
-  支持空格、大小写不敏感的前缀补全；`:OjNew` 创建新名称，不补全旧题库名称。
-- 题目列表来自实际题库（包括 CC 导入和本地创建）。
-- 同名题目不唯一时，`:OjSet`/`:OjDelProblem` 会弹出 `vim.ui.select` 选择器；列表标签
-  会显示分组和 URL 以便区分。本地创建会直接拒绝重复名称。
+- The problem name argument completion for `:OjSet` and `:OjDelProblem` reads problem names from the JSON problem bank in real time and supports spaces and case-insensitive prefix completion; `:OjNew` creates new names, so it does not complete existing names from the problem bank.
+- The problem list comes from the actual problem bank (including CC imports and locally created problems).
+- When a problem name is not unique, `:OjSet`/`:OjDelProblem` shows a `vim.ui.select` picker; the list labels show the group and URL for distinction. Local creation directly rejects duplicate names.
 
-## 四面板
+## Four panels
 
-从左到右：样例列表、输入、预期输出、实际输出。使用真实 split 窗口，始终通过顶层
-`split='below'` 创建，位于 Neovim 最底部。
+From left to right: sample list, input, expected output, actual output. They use real split windows, always created at the bottom of Neovim via top-level `split='below'`.
 
-- 面板高度默认 8，由用户自由调整；不再有原来的 1/3 上限，只受终端可用高度限制
-  （仍保留至少一行编辑器空间，避免窗口全部被面板占满）。高度全局记录，切换题目
-  不会改变；调整结果写入 UI 侧车文件。屏幕缩小时自动缩小，恢复后再按记录值恢复。
-- 样例列表宽度动态计算：`样例总数的十进制位数 + 1（空格）+ 3（状态最大宽度）`。
-  例如 1–9 个样例为 5 列、10–99 个为 6 列、100–999 个为 7 列；设置 `winfixwidth`，
-  不可手动拉宽。三个内容窗口使用剩余空间，按当前题目独立记录的 `layout.widths`
-  比例分配，可分别用 Neovim 窗口命令或鼠标拖动调整。
-- 当最后一个非面板窗口关闭时，会自动关闭面板，避免面板临时占满终端或留下无法正常
-  `:OjClose` 的状态（若此时没有其他编辑窗口，会保留一个普通空 buffer 窗口）。
-- `WinResized`、`VimResized` 事件被去抖处理；`VimResized` 会按当前屏幕重新计算比例。
-- 外部选择/打开/关闭/测试操作都会同步尺寸。切换题目或关闭面板前会立即捕获尚未去抖的
-  布局变化，避免丢失或写入错误题目。
-- 样例列表和实际输出只读（`modifiable=false, readonly=true`）；输入和预期输出可编辑。
-- 所有面板 buffer 使用 `buftype=nofile`, `bufhidden=hide`, `swapfile=false`,
-  `buflisted=false`；窗口设置 `winfixbuf`（Neovim 0.10+）。关闭面板不删除 buffer，
-  也不会触碰用户自己的 buffer。
-- 样例列表：
-  - 每行显示 `编号` 或 `编号 状态`。
-  - `CursorLine` 高亮当前样例。
-  - 支持 `j`/`k`（含计数）、鼠标点击、`dd`；`100j`/`100k` 由原生 `normal!` 命令钳制，
-    不会产生越界或非法样例下标。鼠标点击依赖 Neovim 原生鼠标行为（需要启用 `mouse`）。
-  - 顶部 winbar 显示整体状态符号（`✓`/`✗`/空）以及并排的 `+`、`-` 按钮：`+` 用于
-    添加样例，红色 `-` 用于删除当前样例。两个按钮都通过窗口 winbar 的状态栏点击回调
-    触发，分别与 `:OjAdd`、`:OjDel` 共用同一套业务函数。
-  - 在样例列表按 `dd` 会删除当前样例，与 `:OjDel` 走同一条删除路径。
-  - 样例列表不再安装会拦截 winbar 点击的 `<LeftMouse>` 映射；鼠标点样例由 Neovim
-    原生鼠标光标移动 + `CursorMoved` 处理，点击 winbar 则交给状态栏点击回调。
-  - 整体状态：存在未测试样例时不显示符号；全部测试且全部 AC 显示 `✓`；全部测试但
-    非全部 AC 显示 `✗`。
-- 内容窗口顶部有简短标签（输入/预期输出/实际输出）；样例列表的 winbar 不添加其他
-  工具按钮。
+- The panel height defaults to 8 and is freely adjusted by the user; the old 1/3 cap no longer exists, and it is limited only by the terminal's available height (at least one line of editor space is still kept, so the windows are not completely filled by the panels). Height is recorded globally and does not change when switching problems; adjustments are written to the UI sidecar file. It shrinks automatically when the screen gets smaller and returns to the recorded value when the screen is restored.
+- The sample list width is calculated dynamically: `the number of decimal digits in the total sample count + 1 (space) + 3 (maximum status width)`. For example, 1–9 samples use 5 columns, 10–99 use 6 columns, and 100–999 use 7 columns; `winfixwidth` is set, and it cannot be widened by dragging. The three content windows use the remaining space, distributed according to the `layout.widths` ratios recorded independently for the current problem, and can be adjusted individually with Neovim window commands or mouse dragging.
+- When the last non-panel window is closed, the panels close automatically, avoiding the panels temporarily filling the terminal or leaving a state where `:OjClose` cannot work normally (if there are no other editing windows at that point, one ordinary empty buffer window is kept).
+- `WinResized` and `VimResized` events are debounced; `VimResized` recalculates the ratios for the current screen.
+- External select/open/close/test operations synchronize sizes. Before switching problems or closing the panels, layout changes that have not yet been debounced are captured immediately, avoiding losing them or writing them to the wrong problem.
+- The sample list and actual output are read-only (`modifiable=false, readonly=true`); input and expected output are editable.
+- All panel buffers use `buftype=nofile`, `bufhidden=hide`, `swapfile=false`, `buflisted=false`; windows set `winfixbuf` (Neovim 0.10+). Closing the panels does not delete buffers and does not touch the user's own buffers.
+- Sample list:
+  - Each line shows `index` or `index status`.
+  - `CursorLine` highlights the current sample.
+  - Supports `j`/`k` (with counts), mouse clicks, and `dd`; `100j`/`100k` are clamped by native `normal!` commands, so no out-of-range or invalid sample indices are produced. Mouse clicks rely on Neovim's native mouse behavior (requires `mouse` to be enabled).
+  - The top winbar shows an overall status symbol (`✓`/`✗`/empty) and side-by-side `+` and `-` buttons: `+` adds a sample, and the red `-` deletes the current sample. Both buttons are triggered via the window winbar's statusline click callbacks, sharing the same business functions as `:OjAdd` and `:OjDel` respectively.
+  - Pressing `dd` in the sample list deletes the current sample through the same deletion path as `:OjDel`.
+  - The sample list no longer installs a `<LeftMouse>` mapping that would intercept winbar clicks; mouse clicks on samples are handled by Neovim's native mouse cursor movement + `CursorMoved`, while winbar clicks are handed to the statusline click callbacks.
+  - Overall status: no symbol is shown when untested samples exist; `✓` is shown when all samples are tested and all are AC; `✗` is shown when all samples are tested but not all are AC.
+- Content windows have short labels at the top (input/expected output/actual output); the sample list's winbar does not add other tool buttons.
 
-## 添加、编辑和删除样例
+## Adding, editing, and deleting samples
 
-- `:OjAdd` 或 `+`：要求已选题目；追加 `{input="", output="", actual="", result=""}`；
-  更新 `last_sample`、保存、切换并聚焦输入窗口。`+` 和命令共用同一个函数。
-- 当前题目无样例时测试会提示 `当前题目没有可测试的样例。`。
-- 输入/预期输出编辑会立即通过自动命令保存；切换样例/题目、关闭面板和退出前也会
-  同步刷新。只读的实际输出由测试完成结果更新。
-- `:OjDel [编号]`、红色 `-` 或样例列表中的 `dd` 删除样例并立即重排编号：优先把
-  焦点移到被删除样例的 **上方邻居**；如果删除的是第一个样例，则移到下方（原第二个）
-  样例。如果这是唯一的样例，`last_sample` 变为 0，面板仍保持打开，列表/输入/预期
-  输出/实际输出清空，该题目无法再被测试（`:OjTest`/`:OjAll` 提示没有可测试样例）。
-- 删除按钮和 `dd` 与 `:OjDel` 使用同一函数。删除前会先把样例列表当前光标行的样例
-  同步为选中样例，因此按钮/`dd`/命令总是删除同一个可见样例；再同步布局和未保存的
-  编辑内容。切换题目/样例前也同样处理。
+- `:OjAdd` or `+`: requires a selected problem; appends `{input="", output="", actual="", result=""}`; updates `last_sample`, saves, switches to the input window and focuses it. `+` and the command share the same function.
+- When the current problem has no samples, testing shows `The current problem has no samples to test.`.
+- Input/expected output edits are saved immediately via autocmds; they are also flushed synchronously before switching samples/problems, closing the panels, and exiting. The read-only actual output is updated by test completion results.
+- `:OjDel [index]`, the red `-`, or `dd` in the sample list deletes a sample and immediately renumbers: focus moves preferentially to the **neighbour above** the deleted sample; if the first sample is deleted, it moves to the sample below (the former second sample). If it was the only sample, `last_sample` becomes 0, the panels stay open, the list/input/expected output/actual output are cleared, and the problem can no longer be tested (`:OjTest`/`:OjAll` report that there are no samples to test).
+- The delete button and `dd` use the same function as `:OjDel`. Before deleting, the sample on the sample list's current cursor line is synchronized as the selected sample, so the button/`dd`/command always delete the same visible sample; layout and unsaved edits are then synchronized as well. The same handling occurs before switching problems/samples.
 
-### 删除题目
+### Deleting problems
 
-- `:OjDelProblem` 删除当前选中的题目；`:OjDelProblem 题目名称` 删除指定题目，
-  参数支持 Tab 补全和空格。删除当前题目后，当前选择被清空、`last_selected` 标记全部
-  清除，并且**整个四面板关闭**；删除非当前题目时当前选择、面板和数据保持，仅移除
-  目标题目。
-- 题目的删除是一次原子写入；如果写入失败，题目会回滚恢复，当前选择、面板和历史标记
-  保持原样。
-- 删除当前题目后测试命令会按“尚未选择题目”处理；需要继续使用时可重新选择其他题目，
-  或再次本地创建/接收题目。
+- `:OjDelProblem` deletes the currently selected problem; `:OjDelProblem problem name` deletes the named problem, with Tab completion and spaces supported for the argument. After deleting the current problem, the current selection is cleared, all `last_selected` flags are cleared, and **the entire four-panel layout closes**; when deleting a non-current problem, the current selection, panels, and data are kept, and only the target problem is removed.
+- Problem deletion is a single atomic write; if the write fails, the problem is rolled back and restored, while the current selection, panels, and history flags remain as they were.
+- After deleting the current problem, test commands behave as if no problem is selected; to keep using the plugin, select another problem again, or create/receive a problem locally again.
 
-## CPP 编译与测试
+## CPP compilation and testing
 
-- 编译只针对**当前 buffer 的磁盘路径**，不绑定题目；题目数据中不保存源文件路径。
-- 执行前检查全局锁、当前选择、样例、当前 buffer `filetype == "cpp"`、非空路径，
-  并自动 `:update` 已修改的源文件。
-- 使用 `vim.system` 直接以参数数组启动编译器，不经过 shell：
-  `{compiler, compile_args..., source, "-o", exe}`；编译 cwd 为源文件目录。
-  程序运行 cwd 为本次任务的临时目录。
-- `:OjCompile` 的默认产物在源文件同目录：Linux/macOS 为去掉扩展名的文件名，
-  Windows 为词干加 `.exe`；编译成功后保留，测试任务（`:OjTest`/`:OjAll`）的临时产物
-  仍会清理。显式配置 `executable_path` 时以该策略为准。
-- 编译一次；成功后依次运行目标样例。编译警告会 `vim.notify` 但继续；编译失败不运行
-  程序，标记目标样例为 `CE`，完整错误保存在题目 `compile_error` 中并提示。
-- 异步开始后固定保存源文件路径、题目 id、样例 id 与输入/预期输出快照；回调只按 id
-  更新数据，从不重新读取当前 buffer/current 题目。用户切换文件、题目、焦点或关闭
-  面板均不影响任务；结果按 id 写回，切换/删除后不会写错对象。
-- 所有启动失败、编译失败、进程异常、超时、取消和退出路径都释放全局任务锁。
-- `:OjTest`/`:OjAll` 不依赖焦点；任务运行期间不会为后台样例抢焦点。
-- 测试进行中再执行测试/编译会得到：
-  `测试任务正在运行，请等待完成。`
+- Compilation targets only the **current buffer's disk path** and is not bound to a problem; the problem data does not store the source file path.
+- Before execution, the plugin checks the global lock, current selection, samples, the current buffer's `filetype == "cpp"`, and a non-empty path, and automatically runs `:update` for a modified source file.
+- Starts the compiler directly with an argument array via `vim.system`, without a shell: `{compiler, compile_args..., source, "-o", exe}`; the compile cwd is the source file's directory. The program run cwd is the temporary directory of this task.
+- The default `:OjCompile` output is in the source file's directory: on Linux/macOS, the filename without its extension; on Windows, the stem plus `.exe`; it is kept after a successful compile, while temporary outputs of test tasks (`:OjTest`/`:OjAll`) are still cleaned up. If `executable_path` is explicitly configured, that strategy takes precedence.
+- Compiles once; after success, runs the target samples in order. Compile warnings are reported via `vim.notify` but testing continues; a compile failure does not run the program, marks the target samples as `CE`, stores the full error in the problem's `compile_error`, and notifies.
+- Once started asynchronously, the source file path, problem id, sample id, and input/expected output snapshots are fixed and saved; callbacks update data only by id and never re-read the current buffer/problem. The user switching files, problems, or focus, or closing the panels, does not affect the task; results are written back by id, so they are never written to the wrong object after switching/deleting.
+- All startup failures, compilation failures, process exceptions, timeouts, cancellations, and exit paths release the global task lock.
+- `:OjTest`/`:OjAll` do not depend on focus; background samples do not steal focus while the task is running.
+- Running test/compile again while a test is in progress produces:
+  `A test task is running; please wait for it to finish.`
 
-### 状态判定
+### Status determination
 
-| 状态 | 判定 |
+| Status | Determination |
 |---|---|
-| `CE` | 编译失败或无法生成可执行文件 |
-| `TLE` | 插件 TLE 定时器超时并主动终止 |
-| `OLE` | stdout 超过 `output_limit` 字节，或 stderr 超过 1 MiB，插件主动终止 |
-| `MLE` | 平台内存监控超过 `memory_limit`，插件主动终止（含 Windows PowerShell 标记） |
-| `RE` | 非插件原因导致的非正常退出/信号/无法启动程序 |
-| `AC`/`WA` | 正常退出后按比较策略比较 stdout |
+| `CE` | Compilation failed or the executable could not be produced |
+| `TLE` | The plugin's TLE timer expires and actively terminates the process |
+| `OLE` | stdout exceeds `output_limit` bytes, or stderr exceeds 1 MiB; the plugin actively terminates the process |
+| `MLE` | Platform memory monitoring exceeds `memory_limit`; the plugin actively terminates the process (including the Windows PowerShell marker) |
+| `RE` | Abnormal exit/signal not caused by the plugin, or failure to start the program |
+| `AC`/`WA` | stdout is compared by the comparison strategy after a normal exit |
 
-`TLE`/`OLE`/`MLE` 的判定优先级高于退出码，插件主动终止不会被误判成 `RE`。
+`TLE`/`OLE`/`MLE` take priority over exit codes; plugin-initiated termination is not misclassified as `RE`.
 
-默认比较策略 `trim`：
+Default comparison strategy `trim`:
 
-- 忽略每行行尾空白（空格、Tab、CR 等）。
-- 忽略文件末尾多余的空白行/换行。
-- 保留行首空白、行内空白、空行位置等有意义的差异。
-- 不把所有空格删掉后比较。
+- Ignores trailing whitespace on each line (spaces, tabs, CR, etc.).
+- Ignores extra trailing blank lines/newlines at the end of the file.
+- Preserves meaningful differences such as leading whitespace, intra-line whitespace, and the positions of blank lines.
+- Does not compare after stripping all spaces.
 
-`compare = "exact"` 为精确字符串比较；`compare = function(expected, actual)` 可自定义。
-`text=true` 会让 `vim.system` 归一化程序输出的 CRLF 换行。
+`compare = "exact"` is an exact string comparison; `compare = function(expected, actual)` can be customized.
+`text=true` makes `vim.system` normalize CRLF newlines in program output.
 
-## 资源限制与 MLE 实现
+## Resource limits and MLE implementation
 
-- **TLE**：`vim.uv` 一次性定时器，到期立即设置原因并终止进程。
-- **OLE**：`vim.system` 的 stdout 分块计数，达到限制立即终止；stderr 也有 1 MiB 限制。
-  进程退出回调会先停止定时器并丢弃退出后的残余输出，避免竞态误判。
-- **Linux**：每 25 ms 读取 `/proc/PID/status`，同时监控 `VmRSS` 和 `VmHWM`。
-- **Windows**：优先通过 LuaJIT FFI 调用 `OpenProcess` +
-  `K32GetProcessMemoryInfo`/`GetProcessMemoryInfo`，监控 `WorkingSetSize` 和
-  `PeakWorkingSetSize`；FFI 不可用时启动一个持续运行的 PowerShell 监控进程，每 25 ms
-  检查 `WorkingSet64`/`PeakWorkingSet64`，写 MLE 标记、输出标记并 `Stop-Process`。
-- **macOS**：优先通过 LuaJIT FFI 调用 `proc_pidinfo(PROC_PIDTASKINFO)` 读取驻留内存，
-  每 20 ms 采样；FFI 不可用时退化为每 40 ms 异步 `ps -o rss=` 查询。
-- 不支持的平台/监控初始化失败会提示，但不会把 MLE 当作 RE。
+- **TLE**: a `vim.uv` one-shot timer; on expiry it immediately sets the reason and terminates the process.
+- **OLE**: counts `vim.system` stdout chunks and terminates immediately when the limit is reached; stderr also has a 1 MiB limit. The process exit callback stops the timer and discards residual output after exit first, avoiding race-condition misjudgments.
+- **Linux**: reads `/proc/PID/status` every 25 ms, monitoring both `VmRSS` and `VmHWM`.
+- **Windows**: prefers LuaJIT FFI calls to `OpenProcess` + `K32GetProcessMemoryInfo`/`GetProcessMemoryInfo`, monitoring `WorkingSetSize` and `PeakWorkingSetSize`; when FFI is unavailable, starts a continuously running PowerShell monitor process that checks `WorkingSet64`/`PeakWorkingSet64` every 25 ms, writes an MLE marker, outputs the marker, and runs `Stop-Process`.
+- **macOS**: prefers LuaJIT FFI calls to `proc_pidinfo(PROC_PIDTASKINFO)` to read resident memory, sampling every 20 ms; when FFI is unavailable, falls back to an asynchronous `ps -o rss=` query every 40 ms.
+- Unsupported platforms/monitoring initialization failures produce a notification, but do not treat MLE as RE.
 
-**监控是采样式近似监控，不是操作系统级严格资源隔离：**
+**Monitoring is sample-based approximate monitoring, not OS-level strict resource isolation:**
 
-- 采样间隔内的瞬时峰值可能被漏掉。
-- 采样监控只针对直接子进程，不保证覆盖其所有子进程。
-- Windows PowerShell 回退的启动延迟可能导致极短命进程来不及被采样。
-- macOS 主路径使用当前驻留大小（不是平台级峰值）。
-- Linux 的 `VmHWM` 与 Windows 的 Peak 工作集可以覆盖部分峰值，但依然受采样时机影响。
+- Instantaneous peaks between samples may be missed.
+- Sampling monitoring covers only direct child processes and does not guarantee coverage of all their children.
+- The startup latency of the Windows PowerShell fallback may prevent very short-lived processes from being sampled.
+- The macOS main path uses the current resident size (not a platform-level peak).
+- Linux `VmHWM` and the Windows peak working set can cover some peaks, but are still affected by sampling timing.
 
-## 布局和资源清理
+## Layout and resource cleanup
 
-- 每次测试任务在 `temp_dir` 下创建独立目录，生成可执行文件（默认 `ojtest`/`ojtest.exe`）；
-  任务完成/失败/退出时删除该可执行文件和临时目录。`:OjCompile` 是例外：默认将
-  可执行文件保留在源文件同目录，Linux/macOS 使用去掉扩展名的文件名，Windows 使用
-  `.exe` 扩展名；源文件没有扩展名时使用 `.out` 避免覆盖源文件。显式配置
-  `executable_path` 时以配置为准，`:OjCompile` 的产物仍会保留。
-- 编译进程、目标进程、PowerShell 监控进程、ps 回退进程、uv 定时器、TCP 服务、
-  客户端 socket 和 UI 定时器都在正常结束、异常路径、`VimLeavePre` 退出流程中清理。
-- 正常结束时还会删除 MLE 标记文件。
+- Each test task creates a separate directory under `temp_dir` and generates an executable (default `ojtest`/`ojtest.exe`); the executable and temporary directory are deleted when the task completes/fails/exits. `:OjCompile` is the exception: by default the executable is kept in the source file's directory, using the filename without its extension on Linux/macOS and the `.exe` extension on Windows; when the source file has no extension, `.out` is used to avoid overwriting the source file. If `executable_path` is explicitly configured, the configuration takes precedence, and `:OjCompile` output is still kept.
+- Compiler processes, target processes, PowerShell monitor processes, ps fallback processes, uv timers, the TCP server, client sockets, and UI timers are all cleaned up on normal completion, error paths, and the `VimLeavePre` exit flow.
+- MLE marker files are also deleted on normal completion.
 
-## 验证记录（Linux，Neovim 0.13.0 headless）
+## Verification record (Linux, Neovim 0.13.0 headless)
 
-以下项目已在本机实际运行通过（无头环境，使用临时题库和临时目录）：
+The following items have actually been run and passed on this machine (headless environment, using a temporary problem bank and temporary directory):
 
-- 初次 setup 无当前题目、无面板、题库文件自动创建。
-- 没有当前题目时 `:OjOpen` 报错且不创建面板。
-- `:OjSet` 后将当前题目写入 `last_selected`；重新 setup 会恢复该题为当前题目，
-  面板仍保持关闭；随后 `:OjOpen` 正确显示该题和它的 `last_sample`。
-- 删除当前题目/清除标记后重新 setup，当前题目保持为空。
-- 本地创建（名称含空格/中文、URL 空、group 本地、tests 空、默认布局、自动选择）。
-- `:OjSet` 空格题目名称选择、`:OjList` 选择器路径、Tab 补全来自实际题库。
-- 面板创建在底部；样例列表宽度随样例数量在 5/6/7 列间动态变化；三内容窗口宽度
-  可调且按题目独立记录；高度全局记录且可超过原 1/3 限制；手动
-  `WinResized`/`VimResized` 事件下布局保存与恢复；屏幕变小/恢复时自动缩放。
-- 高度写入 `<data_file>.ui.json` 侧车文件并在重新 setup 后恢复；切换题目不会改变高度。
-- 最后一个非面板窗口关闭时，面板自动关闭且不会把面板临时占满的高度写回全局设置。
-- `:OjCompile` 在源文件同目录保留可执行文件（含去掉扩展名、路径包含空格/中文/多点
-  文件名）；测试任务仍清理临时可执行文件。
-- `:OjDelProblem 名称` 可删除非当前题目（当前选择与面板保持不变）；`OjSet` 与
-  `OjDelProblem` 的题目名称参数 Tab 补全来自实际题库。
-- `:OjAdd`、`+`/`-` 按钮回调、`:OjDel`、`dd`、`:OjDelProblem`（当前/按名称）、删除
-  样例后优先聚焦上方邻居、无样例时聚焦清空且无法测试、输入/预期输出编辑保存、
-  BufLeave 保存、尾部换行 round-trip。
-- 真实 TUI（PTY + xterm 鼠标序列）中验证：鼠标点击样例、列表聚焦时点击 `+` 添加、
-  点击 `-` 删除、`dd` 删除、按钮删除与 `:OjDel` 结果一致；关闭最后一个编辑窗口时
-  面板自动关闭。
-- 删除当前题目后当前选择为空、四面板关闭；删除唯一/最后一个样例后面板保持打开但
-  无聚焦样例、无法测试。
-- j/k 计数、100j/100k 越界钳制、样例切换。
-- CC HTTP 接收（分片请求）、默认重复不覆盖、手动/运行时 `--overwrite`、
-  `--overwrite` 模式切换、`:OjOverwrite`、`auto_open=true/false` 各分支。
-- 端口占用失败通知、重复启动保护、VimExit 后端口可重新绑定。
-- 编译 warning 继续测试、CE、AC、WA、RE、TLE、OLE、Linux MLE。
-- 一键测试全部样例只编译一次（通过记录编译器调用的包装器验证）。
-- 测试任务期间切换样例、题目、CPP 文件、关闭面板、切换焦点，结果不串题。
-- 源文件路径、数据文件、临时目录、编译器、可执行路径包含空格和中文。
-- 测试前自动保存已修改的源文件。
-- 退出时杀死仍在运行的测试进程并清理临时目录。
-- 配置类型/范围校验和默认值回退；损坏 JSON 不写入并提示。
-- 退出后再次启动接收服务成功。
-- 只读目录下删除题目、添加/删除样例的写入失败回滚（选择、面板、样例和文件保持不变）。
-- 删除题目后选择为空、四面板关闭、`last_selected` 持久化标记全部清除。
+- Initial setup with no current problem, no panels, and the problem bank file created automatically.
+- `:OjOpen` with no current problem reports an error and does not create the panels.
+- After `:OjSet`, the current problem is written to `last_selected`; a new `setup` restores that problem as the current problem while the panels stay closed; a subsequent `:OjOpen` correctly shows that problem and its `last_sample`.
+- After deleting the current problem/clearing the flags and running `setup` again, the current problem stays empty.
+- Local creation (name containing spaces/Chinese characters, empty URL, group local, no tests, default layout, automatic selection).
+- Selecting a problem name with spaces via `:OjSet`, the `:OjList` picker path, and Tab completion from the actual problem bank.
+- The panels are created at the bottom; the sample list width changes dynamically with sample count among 5/6/7 columns; the widths of the three content windows are adjustable and recorded per problem; height is recorded globally and can exceed the old 1/3 limit; layout saving and restoration under manual `WinResized`/`VimResized` events; automatic scaling when the screen gets smaller and is restored.
+- Height is written to the `<data_file>.ui.json` sidecar file and restored after a new `setup`; switching problems does not change the height.
+- When the last non-panel window is closed, the panels close automatically and the temporarily full-panel height is not written back to the global setting.
+- `:OjCompile` keeps the executable in the source file's directory (including extension removal, and paths/filenames containing spaces/Chinese characters/multiple dots); test tasks still clean up temporary executables.
+- `:OjDelProblem name` can delete a non-current problem (the current selection and panels stay unchanged); Tab completion for the problem name argument of `OjSet` and `OjDelProblem` comes from the actual problem bank.
+- UI notifications and winbar labels switch between Chinese and English based on the locale; verified under `LANG=en_US.UTF-8` and `LANG=zh_CN.UTF-8` (including add/delete, compile/test, receiver, and configuration messages).
+- `:OjAdd`, `+`/`-` button callbacks, `:OjDel`, `dd`, `:OjDelProblem` (current/by name), focus moving preferentially to the neighbour above after deleting a sample, focus cleared and testing unavailable when there are no samples, input/expected output edit saving, `BufLeave` saving, and trailing-newline round-trip.
+- Verified in a real TUI (PTY + xterm mouse sequences): mouse clicking a sample, clicking `+` while the list is focused to add, clicking `-` to delete, deleting with `dd`, and button deletion producing the same result as `:OjDel`; closing the last editor window closes the panels automatically.
+- After deleting the current problem, the current selection is empty and the four panels close; after deleting the only/last sample, the panels stay open but no sample is focused and testing is unavailable.
+- `j`/`k` counts, 100j/100k out-of-range clamping, and sample switching.
+- CC HTTP receiving (fragmented requests), default no-overwrite on duplicates, manual/runtime `--overwrite`, `--overwrite` mode switching, `:OjOverwrite`, and all `auto_open=true/false` branches.
+- Port-in-use failure notification, duplicate-start protection, and the port being bindable again after VimExit.
+- Compile warnings continuing to testing, CE, AC, WA, RE, TLE, OLE, and Linux MLE.
+- One-click testing of all samples compiles only once (verified via a wrapper that records compiler invocations).
+- During a test task, switching samples, problems, CPP files, closing the panels, and switching focus do not mix up results.
+- Source file paths, data files, temporary directories, the compiler, and executable paths containing spaces and Chinese characters.
+- Modified source files are saved automatically before testing.
+- Running test processes are killed and temporary directories are cleaned up on exit.
+- Configuration type/range validation and fallback to defaults; corrupt JSON is not written and produces a notification.
+- Starting the receive server again after exiting succeeds.
+- Rollback on write failure when deleting problems and adding/deleting samples in a read-only directory (selection, panels, samples, and file remain unchanged).
+- After deleting a problem, the selection is empty, the four panels close, and all `last_selected` persistence flags are cleared.
 
-### 尚未实测（明确标注）
+### Not yet tested (explicitly marked)
 
-- Windows 的路径、进程终止、FFI 内存监控、PowerShell 回退与临时文件清理。
-- Windows 下 `:OjCompile` 的 `.exe` 命名实机（代码按 `IS_WINDOWS` 分支实现，当前只在
-  Linux 实测无扩展名产物）。
-- macOS 的 FFI `proc_pidinfo` 内存监控、`ps` 回退与进程终止。
-- 真实鼠标拖拽调整分隔条；winbar 点击/样例点击已通过合成终端鼠标事件在真实 TUI 中
-  验证，但未覆盖所有终端和真实鼠标设备。
-- 真实交互式 UI 的 `WinResized` 触发（无头 Neovim 不触发；通过手动 `doautocmd` 验证
-  处理逻辑；`CursorMoved` 已由真实 TUI 鼠标点击样例验证）。
-- Neovim 0.10 本体的实机运行（本机为 0.13.0；使用的 API 从 0.10 起可用）。
-- 真实 TUI 下的面板视觉渲染与鼠标拖拽（无头环境只能验证窗口几何和事件逻辑）。
+- Windows paths, process termination, FFI memory monitoring, PowerShell fallback, and temporary file cleanup.
+- Actual `:OjCompile` `.exe` naming on Windows (the code implements it via the `IS_WINDOWS` branch; currently only extensionless output has been tested on Linux).
+- macOS FFI `proc_pidinfo` memory monitoring, `ps` fallback, and process termination.
+- Real mouse dragging to adjust separators; winbar clicks/sample clicks have been verified in a real TUI with synthesized terminal mouse events, but not across all terminals and real mouse devices.
+- `WinResized` triggering in the real interactive UI (headless Neovim does not trigger it; the handling logic was verified via manual `doautocmd`; `CursorMoved` has been verified by real TUI mouse clicks on samples).
+- Actual Neovim 0.10 runtime (this machine is 0.13.0; the APIs used are available from 0.10).
+- Panel visual rendering and mouse dragging in a real TUI (headless environments can only verify window geometry and event logic).
 
-## 许可证
+## License
 
-本项目采用 [GPL-3.0-or-later](LICENSE) 许可证。
+This project is licensed under [GPL-3.0-or-later](LICENSE).
 
 Copyright (C) 2026 ZBXAPCY
