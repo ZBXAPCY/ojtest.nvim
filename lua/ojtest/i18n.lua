@@ -110,6 +110,7 @@ local en = {
   ['无法在当前环境启动内存监控；MLE 可能无法判定。'] = "Could not start memory monitoring in this environment; MLE may not be detected.",
   ['无法监听 %s:%s（端口可能被占用）'] = "Cannot listen on %s:%s (port may be in use)",
   ['无法绑定 %s:%s'] = "Cannot bind %s:%s",
+  ['无法退出 Neovim：%s'] = "Cannot quit Neovim: %s",
   ['无法访问题库文件: %s'] = "Cannot access the problem bank file: %s",
   ['无法读取 UI 状态文件，已使用默认面板高度: %s'] = "Could not read the UI state file; using the default panel height: %s",
   ['无法读取题库文件: %s'] = "Could not read the problem bank file: %s",

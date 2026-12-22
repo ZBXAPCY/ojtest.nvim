@@ -12,12 +12,14 @@ A Neovim plugin for competitive programming: it receives problems pushed by Comp
 - Command prefix: `Oj`
 - Default problem bank: `stdpath("data") .. "/ojtest/problems.json"`
 
-It does not depend on any third-party Neovim plugins and requires Neovim 0.10+. The implementation stays in 5 Lua files:
+It does not depend on any third-party Neovim plugins and requires Neovim 0.10+. The implementation is split into 7 Lua files:
 
 ```text
-lua/ojtest/init.lua     configuration, receive server, selection/import/overwrite, commands, lifecycle
+lua/ojtest/init.lua     receive server, selection/import/overwrite, commands, lifecycle
+lua/ojtest/config.lua   default configuration and validation
 lua/ojtest/store.lua    JSON problem bank, validation, atomic writes
 lua/ojtest/ui.lua       four panels, buffers, layout, mouse/keyboard interaction
+lua/ojtest/layout.lua   pure panel geometry and width-ratio allocation
 lua/ojtest/runner.lua   compilation, execution, status determination, TLE/OLE/MLE, task lock
 lua/ojtest/i18n.lua     runtime Chinese/English localization
 ```
@@ -216,7 +218,7 @@ From left to right: sample list, input, expected output, actual output. They use
 
 - The panel height defaults to 8 and is freely adjusted by the user; the old 1/3 cap no longer exists, and it is limited only by the terminal's available height (at least one line of editor space is still kept, so the windows are not completely filled by the panels). Height is recorded globally and does not change when switching problems; adjustments are written to the UI sidecar file. It shrinks automatically when the screen gets smaller and returns to the recorded value when the screen is restored.
 - The sample list width is calculated dynamically: `the number of decimal digits in the total sample count + 1 (space) + 3 (maximum status width)`. For example, 1–9 samples use 5 columns, 10–99 use 6 columns, and 100–999 use 7 columns; `winfixwidth` is set, and it cannot be widened by dragging. The three content windows use the remaining space, distributed according to the `layout.widths` ratios recorded independently for the current problem, and can be adjusted individually with Neovim window commands or mouse dragging.
-- When the last non-panel window is closed, the panels close automatically, avoiding the panels temporarily filling the terminal or leaving a state where `:OjClose` cannot work normally (if there are no other editing windows at that point, one ordinary empty buffer window is kept).
+- When the last non-panel window in the current tab is closed, the panels close automatically. If it was the last window of the only tab, Neovim exits via `:quit` (normal unsaved-buffer protection still applies); when other tabs remain, a normal editor window is kept in the current tab.
 - `WinResized` and `VimResized` events are debounced; `VimResized` recalculates the ratios for the current screen.
 - External select/open/close/test operations synchronize sizes. Before switching problems or closing the panels, layout changes that have not yet been debounced are captured immediately, avoiding losing them or writing them to the wrong problem.
 - The sample list and actual output are read-only (`modifiable=false, readonly=true`); input and expected output are editable.
@@ -316,12 +318,13 @@ The following items have actually been run and passed on this machine (headless 
 - Selecting a problem name with spaces via `:OjSet`, the `:OjList` picker path, and Tab completion from the actual problem bank.
 - The panels are created at the bottom; the sample list width changes dynamically with sample count among 5/6/7 columns; the widths of the three content windows are adjustable and recorded per problem; height is recorded globally and can exceed the old 1/3 limit; layout saving and restoration under manual `WinResized`/`VimResized` events; automatic scaling when the screen gets smaller and is restored.
 - Height is written to the `<data_file>.ui.json` sidecar file and restored after a new `setup`; switching problems does not change the height.
-- When the last non-panel window is closed, the panels close automatically and the temporarily full-panel height is not written back to the global setting.
+- When the last non-panel window is closed, the panels close automatically; when it is also the last window in the only tab, Neovim exits through the normal `:quit` path instead of leaving a blank buffer.
+- Width ratios remain normalized through screen resizes: 5:5:5 adjusted to 4:4:7 stores 4/15, 4/15, 7/15; a content total of 10 allocates 3:3:4 using largest-remainder rounding. A resize race no longer overwrites the stored ratios.
 - `:OjCompile` keeps the executable in the source file's directory (including extension removal, and paths/filenames containing spaces/Chinese characters/multiple dots); test tasks still clean up temporary executables.
 - `:OjDelProblem name` can delete a non-current problem (the current selection and panels stay unchanged); Tab completion for the problem name argument of `OjSet` and `OjDelProblem` comes from the actual problem bank.
 - UI notifications and winbar labels switch between Chinese and English based on the locale; verified under `LANG=en_US.UTF-8` and `LANG=zh_CN.UTF-8` (including add/delete, compile/test, receiver, and configuration messages).
 - `:OjAdd`, `+`/`-` button callbacks, `:OjDel`, `dd`, `:OjDelProblem` (current/by name), focus moving preferentially to the neighbour above after deleting a sample, focus cleared and testing unavailable when there are no samples, input/expected output edit saving, `BufLeave` saving, and trailing-newline round-trip.
-- Verified in a real TUI (PTY + xterm mouse sequences): mouse clicking a sample, clicking `+` while the list is focused to add, clicking `-` to delete, deleting with `dd`, and button deletion producing the same result as `:OjDel`; closing the last editor window closes the panels automatically.
+- Verified in a real TUI (PTY + xterm mouse sequences): mouse clicking a sample, clicking `+` while the list is focused to add, clicking `-` to delete, deleting with `dd`, and button deletion producing the same result as `:OjDel`; closing the last editor window closes the panels and exits Neovim.
 - After deleting the current problem, the current selection is empty and the four panels close; after deleting the only/last sample, the panels stay open but no sample is focused and testing is unavailable.
 - `j`/`k` counts, 100j/100k out-of-range clamping, and sample switching.
 - CC HTTP receiving (fragmented requests), default no-overwrite on duplicates, manual/runtime `--overwrite`, `--overwrite` mode switching, `:OjOverwrite`, and all `auto_open=true/false` branches.

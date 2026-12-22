@@ -8,6 +8,7 @@
 local M = {}
 
 local t = require('ojtest.i18n').t
+local layout_math = require('ojtest.layout')
 local uv = vim.uv or vim.loop
 local api = vim.api
 
@@ -23,6 +24,7 @@ local state = {
   loading = 0,
   building = false,
   closing = false,
+  quitting = false,
   layout_gen = 0,
   applied = nil,
   resize_timer = nil,
@@ -356,72 +358,20 @@ local function bind_current()
 end
 
 local function metrics_for(problem)
-  local columns = tonumber(vim.o.columns) or 80
-  if columns < 7 then
-    return nil, t('终端过窄，无法同时显示四个面板')
-  end
-  -- Width = digits(sample count) + 1 space + 3 status columns.  The width is
-  -- derived, not persisted, and changes as samples are added or removed.
   local sample_count = (problem and type(problem.tests) == 'table') and #problem.tests or 0
-  local list_w = #tostring(sample_count) + 4
-  local max_list = columns - 6
-  if list_w > max_list then
-    list_w = math.max(1, max_list)
-  end
-  local total = columns - list_w - 3
-  if total < 3 then
+  local ratios = problem and problem.layout and problem.layout.widths or nil
+  local metrics = layout_math.metrics({
+    columns = vim.o.columns,
+    sample_count = sample_count,
+    ratios = ratios,
+    default_ratios = config.panel_widths,
+    panel_height = store.get_panel_height(),
+    max_height = max_panel_height(),
+  })
+  if not metrics then
     return nil, t('终端过窄，无法同时显示四个面板')
   end
-
-  local layout = problem and problem.layout or {}
-  local height = store.get_panel_height()
-  height = math.max(1, math.min(math.floor(height), max_panel_height()))
-  local r = layout.widths
-  if type(r) ~= 'table' or type(r[1]) ~= 'number' or type(r[2]) ~= 'number'
-    or type(r[3]) ~= 'number' or r[1] <= 0 or r[2] <= 0 or r[3] <= 0 then
-    r = config.panel_widths
-  end
-  local sum = r[1] + r[2] + r[3]
-  if sum <= 0 or sum ~= sum or sum == math.huge then
-    r = { 1, 1, 1 }
-    sum = 3
-  end
-  local raw = { total * r[1] / sum, total * r[2] / sum, total * r[3] / sum }
-  local widths = {
-    math.max(1, math.floor(raw[1])),
-    math.max(1, math.floor(raw[2])),
-    math.max(1, math.floor(raw[3])),
-  }
-  local used = widths[1] + widths[2] + widths[3]
-  while used < total do
-    local best, best_frac = 1, -1
-    for i = 1, 3 do
-      local frac = raw[i] - math.floor(raw[i])
-      if frac > best_frac then
-        best, best_frac = i, frac
-      end
-    end
-    widths[best] = widths[best] + 1
-    used = used + 1
-  end
-  while used > total do
-    local best, best_w = -1, 1
-    for i = 1, 3 do
-      if widths[i] > 1 and widths[i] > best_w then
-        best, best_w = i, widths[i]
-      end
-    end
-    if best == -1 then
-      break
-    end
-    widths[best] = widths[best] - 1
-    used = used - 1
-  end
-  return {
-    height = height,
-    list_width = list_w,
-    widths = widths,
-  }
+  return metrics
 end
 
 local function all_windows_valid()
@@ -489,10 +439,22 @@ local function apply_layout(problem)
   if win_valid(state.wins.list) then
     actual_height = api.nvim_win_get_height(state.wins.list)
   end
+  local actual_widths = { m.widths[1], m.widths[2], m.widths[3] }
+  local actual_list_width = m.list_width
+  if win_valid(state.wins.list) then
+    actual_list_width = api.nvim_win_get_width(state.wins.list)
+    actual_widths = {
+      api.nvim_win_get_width(state.wins.input),
+      api.nvim_win_get_width(state.wins.expected),
+      api.nvim_win_get_width(state.wins.actual),
+    }
+  end
   state.applied = {
     height = actual_height,
-    list_width = m.list_width,
-    widths = { m.widths[1], m.widths[2], m.widths[3] },
+    list_width = actual_list_width,
+    widths = actual_widths,
+    columns = vim.o.columns,
+    lines = vim.o.lines,
   }
   return true
 end
@@ -591,16 +553,18 @@ local function close_panel_windows()
   state.closing = false
 end
 
+local function is_panel_window(win)
+  for _, panel_win in pairs(state.wins) do
+    if panel_win == win then
+      return true
+    end
+  end
+  return false
+end
+
 local function has_non_panel_window()
   for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-    local is_panel = false
-    for _, panel_win in pairs(state.wins) do
-      if panel_win == win then
-        is_panel = true
-        break
-      end
-    end
-    if not is_panel then
+    if not is_panel_window(win) then
       return true
     end
   end
@@ -806,7 +770,7 @@ function M.flush_bound_edits()
 end
 
 local function schedule_resize_check(screen)
-  if not state.initialized then
+  if not state.initialized or state.quitting then
     return
   end
   if screen then
@@ -828,7 +792,7 @@ local function schedule_resize_check(screen)
       state.resize_timer = nil
     end
     vim.schedule(function()
-      if not state.initialized then
+      if not state.initialized or state.quitting or state.closing then
         return
       end
       if gen ~= state.layout_gen then
@@ -888,10 +852,55 @@ local function clear_resize_timer()
 end
 
 -- Close the panel when the user closes the last non-panel window in this tab.
--- The editor window disappearing makes the panel fill the screen; that state
--- is an abandoned UI, not something the user should have to clean up by hand.
+-- If this is also the last tab, exit Neovim instead of replacing the panel with
+-- an empty buffer.  A normal :quit is used so Vim still refuses to exit when
+-- there are unsaved buffers; in that case recover with a normal editor window.
+local function quit_after_orphan()
+  M.flush_bound_edits()
+  clear_resize_timer()
+  state.layout_gen = state.layout_gen + 1
+  local keep = api.nvim_get_current_win()
+  if not is_panel_window(keep) then
+    keep = state.wins.list
+  end
+  if not win_valid(keep) then
+    for _, role in ipairs(ROLES) do
+      local win = state.wins[role]
+      if win_valid(win) then
+        keep = win
+        break
+      end
+    end
+  end
+  if not win_valid(keep) then
+    return false
+  end
+  state.closing = true
+  state.quitting = true
+  for _, role in ipairs(ROLES) do
+    local win = state.wins[role]
+    if win_valid(win) and win ~= keep then
+      pcall(api.nvim_win_close, win, true)
+    end
+  end
+  if win_valid(keep) then
+    pcall(api.nvim_set_current_win, keep)
+  end
+  local ok, err = pcall(vim.cmd, 'quit')
+  if not ok then
+    -- :quit refused (normally because hidden buffers are modified).  Restore
+    -- a usable editor instead of leaving the user with only the panel.
+    state.closing = false
+    state.quitting = false
+    M.close()
+    local reason = tostring(err):gsub('^.*Vim%(quit%):', '')
+    notify(t('无法退出 Neovim：%s', reason), vim.log.levels.WARN)
+  end
+  return true
+end
+
 local function check_orphaned_panel()
-  if not state.initialized or state.building or state.closing then
+  if not state.initialized or state.building or state.closing or state.quitting then
     return
   end
   if not is_fully_open() then
@@ -903,7 +912,11 @@ local function check_orphaned_panel()
   if api.nvim_win_get_tabpage(state.wins.list) ~= api.nvim_get_current_tabpage() then
     return
   end
-  M.close()
+  if #api.nvim_list_tabpages() == 1 then
+    quit_after_orphan()
+  else
+    M.close()
+  end
 end
 
 -- Public API ---------------------------------------------------------------
@@ -921,6 +934,7 @@ function M.setup(opts)
   state.loading = 0
   state.building = false
   state.closing = false
+  state.quitting = false
   state.layout_gen = 0
   state.applied = nil
   state.resize_screen = false
@@ -1149,6 +1163,24 @@ function M.shutdown()
   end
   clear_resize_timer()
   M.flush_bound_edits()
+  if state.quitting then
+    -- The last-window path has already closed all but one panel and requested
+    -- :quit.  Do not create a replacement editor window during VimLeavePre.
+    state.bound = { problem_id = nil, test_id = nil, index = 0 }
+    state.wins = {}
+    state.buffers = {}
+    state.applied = nil
+    state.loading = 0
+    state.building = false
+    state.closing = false
+    state.quitting = false
+    state.last_editor_win = nil
+    state.tab = nil
+    _G.ojtest_winbar_add = nil
+    _G.ojtest_winbar_delete = nil
+    state.initialized = false
+    return
+  end
   if is_fully_open() then
     M.sync_layout_changes()
   end
@@ -1176,7 +1208,7 @@ function M.shutdown()
 end
 
 function M.sync_layout_changes()
-  if not state.initialized or state.loading > 0 or state.building or state.closing then
+  if not state.initialized or state.loading > 0 or state.building or state.closing or state.quitting then
     return false
   end
   if not is_fully_open() then
@@ -1194,6 +1226,14 @@ function M.sync_layout_changes()
   end
   local m, err = metrics_for(problem)
   if not m then
+    return false
+  end
+  -- A terminal-width/height change already changed the real window sizes.
+  -- Re-apply the stored ratios before interpreting actual widths as a manual
+  -- user adjustment; otherwise a screen resize could overwrite the ratios.
+  if state.applied and state.applied.columns
+    and (state.applied.columns ~= vim.o.columns or state.applied.lines ~= vim.o.lines) then
+    apply_layout(problem)
     return false
   end
   local changed = false
